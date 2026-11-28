@@ -24,7 +24,7 @@ use crate::backend;
 use crate::config::{self, APP_ID};
 use crate::fl;
 use crate::settle::{self, Settle, Woke};
-use crate::toggle_revert::Toggles;
+use crate::toggle_revert::{Click, Toggles};
 use crate::TICK_INTERVAL;
 
 /// Runs the application as a COSMIC panel applet.
@@ -71,10 +71,11 @@ pub enum Message {
     /// Whether changes flicker the screen, as learned by the last one.
     FlickersChanged(bool),
     Tick,
-    /// A toggle's apply came back. `wrote` is the override that toggle stored,
-    /// and `landed` whether the apply worked, or `None` if a newer request took
-    /// its place before it ran.
+    /// A toggle's apply came back. `click` is the number the toggle was given,
+    /// `wrote` the override it stored, and `landed` whether the apply worked, or
+    /// `None` if a newer request took its place before it ran.
     ToggleFinished {
+        click: Click,
         wrote: config::Override,
         landed: Option<bool>,
     },
@@ -90,6 +91,7 @@ pub enum Message {
 fn apply_toggle(
     state: backend::TintState,
     brightness: f32,
+    click: Click,
     wrote: config::Override,
 ) -> Task<Message> {
     let (sender, receiver) = cosmic::iced::futures::channel::oneshot::channel();
@@ -102,6 +104,7 @@ fn apply_toggle(
     );
     cosmic::task::future(async move {
         Message::ToggleFinished {
+            click,
             wrote,
             landed: receiver.await.ok(),
         }
@@ -161,16 +164,21 @@ impl cosmic::Application for NightLightApplet {
                 // Apply the new override locally as well as persisting it, so
                 // the toggle and icon respond now rather than after the config
                 // watch round-trips back to us.
-                self.toggles.started(self.settings.tint_override);
+                let click = self.toggles.started(self.settings.tint_override);
                 self.settings.tint_override = new_override;
                 config::store_override(&self.config, new_override);
                 return apply_toggle(
                     on.then_some(self.temperature as u32),
                     self.settings.brightness as f32,
+                    click,
                     new_override,
                 );
             }
-            Message::ToggleFinished { wrote, landed } => {
+            Message::ToggleFinished {
+                click,
+                wrote,
+                landed,
+            } => {
                 // The apply is what makes a toggle true. When it doesn't land —
                 // the password prompt dismissed, most often — leaving the toggle
                 // and the icon where the user clicked would have them describing
@@ -180,7 +188,7 @@ impl cosmic::Application for NightLightApplet {
                 // A click made while an earlier apply was still out is part of
                 // the same burst, and only the burst's last apply puts anything
                 // back. See `toggle_revert`.
-                if let Some(previous) = self.toggles.finished(wrote, landed) {
+                if let Some(previous) = self.toggles.finished(click, wrote, landed) {
                     self.settings.tint_override = previous;
                     config::store_override(&self.config, previous);
                 }

@@ -16,50 +16,73 @@
 //! found, over a screen that never changed.
 //!
 //! So [`Toggles`] treats the clicks made while any apply is out as one burst.
-//! Only the burst's last apply may put anything back, and what it puts back is
-//! the last override known to have reached the screen: the one from before the
-//! burst, or the latest a toggle in it applied.
+//! Once every apply in it has answered, the burst is put back only if its last
+//! click failed, and what it is put back to is the last override known to have
+//! reached the screen: the one from before the burst, or the latest a click in
+//! it applied.
+//!
+//! "Last" means last clicked, not last to answer. Each answer comes back as a
+//! task of its own, and several can be ready at once when one refusal answers
+//! a whole queue, so they may arrive in any order. Every click gets a number,
+//! and the numbers decide.
 
 use crate::config::Override;
+
+/// Identifies one click, in the order they were made.
+pub type Click = u64;
 
 /// The toggles one window has in flight.
 #[derive(Debug, Default)]
 pub struct Toggles {
-    /// Toggles whose apply hasn't answered yet.
+    /// The number the next click gets.
+    next: Click,
+    /// Clicks whose apply hasn't answered yet.
     in_flight: u32,
-    /// The last override known to describe the screen. Set when a burst starts
-    /// and moved on by each apply in it that lands.
-    landed: Option<Override>,
+    /// The last override known to describe the screen, and the click that put
+    /// it there. Set when a burst starts, from what the burst's first click
+    /// found, and moved on by each later click in it that lands.
+    landed: Option<(Click, Override)>,
+    /// Whether the burst's last click has answered that it failed.
+    last_failed: bool,
 }
 
 impl Toggles {
-    /// A toggle is about to replace `current` and queue its apply.
-    pub fn started(&mut self, current: Override) {
+    /// A click is about to replace `current` and queue its apply. Returns its
+    /// number, which its answer must quote.
+    pub fn started(&mut self, current: Override) -> Click {
+        let click = self.next;
+        self.next += 1;
         if self.in_flight == 0 {
-            self.landed = Some(current);
+            self.landed = Some((click, current));
+            self.last_failed = false;
         }
         self.in_flight += 1;
+        click
     }
 
-    /// The apply for a toggle that stored `wrote` has answered. `landed` is
+    /// The apply for `click`, which stored `wrote`, has answered. `landed` is
     /// `None` when it never ran because a newer request took its place, which
     /// says nothing about the screen either way.
     ///
     /// Returns the override to put back, if any.
-    pub fn finished(&mut self, wrote: Override, landed: Option<bool>) -> Option<Override> {
+    pub fn finished(
+        &mut self,
+        click: Click,
+        wrote: Override,
+        landed: Option<bool>,
+    ) -> Option<Override> {
         self.in_flight = self.in_flight.saturating_sub(1);
-        if landed == Some(true) {
-            self.landed = Some(wrote);
+        if landed == Some(true) && self.landed.is_none_or(|(at, _)| click >= at) {
+            self.landed = Some((click, wrote));
+        }
+        if click + 1 == self.next {
+            self.last_failed = landed == Some(false);
         }
         if self.in_flight > 0 {
             return None;
         }
-        let known = self.landed.take();
-        if landed == Some(false) {
-            known
-        } else {
-            None
-        }
+        let (_, known) = self.landed.take()?;
+        std::mem::take(&mut self.last_failed).then_some(known)
     }
 }
 
@@ -70,9 +93,9 @@ mod tests {
     #[test]
     fn a_lone_failure_puts_back_what_it_found() {
         let mut toggles = Toggles::default();
-        toggles.started(Override::Auto);
+        let on = toggles.started(Override::Auto);
         assert_eq!(
-            toggles.finished(Override::On, Some(false)),
+            toggles.finished(on, Override::On, Some(false)),
             Some(Override::Auto)
         );
     }
@@ -80,8 +103,8 @@ mod tests {
     #[test]
     fn a_lone_success_puts_nothing_back() {
         let mut toggles = Toggles::default();
-        toggles.started(Override::Auto);
-        assert_eq!(toggles.finished(Override::On, Some(true)), None);
+        let on = toggles.started(Override::Auto);
+        assert_eq!(toggles.finished(on, Override::On, Some(true)), None);
     }
 
     /// The case from the module docs: on, then off during the prompt, then the
@@ -89,11 +112,11 @@ mod tests {
     #[test]
     fn a_refused_burst_puts_back_what_was_there_before_it() {
         let mut toggles = Toggles::default();
-        toggles.started(Override::Auto);
-        toggles.started(Override::On);
-        assert_eq!(toggles.finished(Override::On, Some(false)), None);
+        let on = toggles.started(Override::Auto);
+        let off = toggles.started(Override::On);
+        assert_eq!(toggles.finished(on, Override::On, Some(false)), None);
         assert_eq!(
-            toggles.finished(Override::Auto, Some(false)),
+            toggles.finished(off, Override::Auto, Some(false)),
             Some(Override::Auto)
         );
     }
@@ -103,11 +126,11 @@ mod tests {
     #[test]
     fn a_failure_after_a_success_puts_back_the_success() {
         let mut toggles = Toggles::default();
-        toggles.started(Override::Auto);
-        toggles.started(Override::On);
-        assert_eq!(toggles.finished(Override::On, Some(true)), None);
+        let on = toggles.started(Override::Auto);
+        let off = toggles.started(Override::On);
+        assert_eq!(toggles.finished(on, Override::On, Some(true)), None);
         assert_eq!(
-            toggles.finished(Override::Auto, Some(false)),
+            toggles.finished(off, Override::Auto, Some(false)),
             Some(Override::On)
         );
     }
@@ -116,13 +139,46 @@ mod tests {
     #[test]
     fn a_superseded_apply_is_not_taken_as_landed() {
         let mut toggles = Toggles::default();
-        toggles.started(Override::Auto);
-        toggles.started(Override::On);
-        toggles.started(Override::Auto);
-        assert_eq!(toggles.finished(Override::Auto, None), None);
-        assert_eq!(toggles.finished(Override::On, Some(false)), None);
+        let on = toggles.started(Override::Auto);
+        let off = toggles.started(Override::On);
+        let again = toggles.started(Override::Auto);
+        assert_eq!(toggles.finished(off, Override::Auto, None), None);
+        assert_eq!(toggles.finished(on, Override::On, Some(false)), None);
         assert_eq!(
-            toggles.finished(Override::On, Some(false)),
+            toggles.finished(again, Override::On, Some(false)),
+            Some(Override::Auto)
+        );
+    }
+
+    /// One refusal answers a whole queue at once, so the answers can arrive in
+    /// any order. The last click's failure still decides, even when a
+    /// superseded click is the last to report.
+    #[test]
+    fn answers_arriving_out_of_order_still_put_the_burst_back() {
+        let mut toggles = Toggles::default();
+        let on = toggles.started(Override::Auto);
+        let off = toggles.started(Override::On);
+        let again = toggles.started(Override::Auto);
+        assert_eq!(toggles.finished(on, Override::On, Some(false)), None);
+        assert_eq!(toggles.finished(again, Override::On, Some(false)), None);
+        assert_eq!(
+            toggles.finished(off, Override::Auto, None),
+            Some(Override::Auto)
+        );
+    }
+
+    /// A later click's landing wins over an earlier one's, whichever reports
+    /// first.
+    #[test]
+    fn the_latest_landing_is_what_goes_back() {
+        let mut toggles = Toggles::default();
+        let on = toggles.started(Override::Auto);
+        let off = toggles.started(Override::On);
+        let again = toggles.started(Override::Auto);
+        assert_eq!(toggles.finished(off, Override::Auto, Some(true)), None);
+        assert_eq!(toggles.finished(on, Override::On, Some(true)), None);
+        assert_eq!(
+            toggles.finished(again, Override::On, Some(false)),
             Some(Override::Auto)
         );
     }
@@ -131,11 +187,11 @@ mod tests {
     #[test]
     fn each_burst_starts_afresh() {
         let mut toggles = Toggles::default();
-        toggles.started(Override::Auto);
-        assert_eq!(toggles.finished(Override::On, Some(true)), None);
-        toggles.started(Override::On);
+        let on = toggles.started(Override::Auto);
+        assert_eq!(toggles.finished(on, Override::On, Some(true)), None);
+        let off = toggles.started(Override::On);
         assert_eq!(
-            toggles.finished(Override::Off, Some(false)),
+            toggles.finished(off, Override::Off, Some(false)),
             Some(Override::On)
         );
     }
