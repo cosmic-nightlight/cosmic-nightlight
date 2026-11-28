@@ -217,6 +217,35 @@ run watch
 check "a watch run forgets what the app last put on the screen" \
     eval '[[ ! -e $(shown_record) ]]'
 
+helper_exits() {
+    printf '#!/bin/sh\necho "helper $*"\nexit %s\n' "$1" >"$case_dir/bin/cosmic-ext-nightlight-helper"
+    chmod +x "$case_dir/bin/cosmic-ext-nightlight-helper"
+    {
+        echo "$(sha256sum <"$case_dir/bin/cosmic-ext-nightlight-helper" | cut -d' ' -f1)  /usr/local/bin/cosmic-ext-nightlight-helper"
+        echo "$(sha256sum <"$case_dir/polkit/49-cosmic-ext-nightlight.rules" | cut -d' ' -f1)  /etc/polkit-1/rules.d/49-cosmic-ext-nightlight.rules"
+    } >"$state/sums"
+}
+
+fresh watch-partial-reset-forgets-shown
+helper_exits 2
+install_in /var/lib/flatpak
+record_roots /var/lib/flatpak
+leave_shown_record
+uninstall_from /var/lib/flatpak
+run watch
+check "a partial reset still forgets what the app last put on the screen" \
+    eval 'helper_removed && [[ ! -e $(shown_record) ]]'
+
+fresh watch-failed-reset-keeps-shown
+helper_exits 1
+install_in /var/lib/flatpak
+record_roots /var/lib/flatpak
+leave_shown_record
+uninstall_from /var/lib/flatpak
+run watch
+check "a failed reset leaves the record intact" \
+    eval 'helper_removed && [[ -e $(shown_record) ]]'
+
 fresh gui-keeps-shown
 install_in /var/lib/flatpak
 record_roots /var/lib/flatpak
