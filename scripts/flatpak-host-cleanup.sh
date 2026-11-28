@@ -208,7 +208,11 @@ clean_up() {
     # A helper from this release on skips the VT switch, and so the blink, when
     # the screen is already untinted; an older one switches either way.
     if [[ "$mode" == watch ]] && ours "$helper"; then
-        if "$helper" --off; then
+        local rc=0
+        "$helper" --off || rc=$?
+        # Exit 2 is EXIT_PARTIAL (some displays were reset, another card failed),
+        # so the record is stale in both cases.
+        if ((rc == 0 || rc == 2)); then
             forget_shown
         fi
     fi
