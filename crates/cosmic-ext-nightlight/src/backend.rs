@@ -1412,38 +1412,58 @@ fn preview_now(kelvin: u32, brightness: f32) {
 /// spending a fresh prompt on it.
 ///
 /// Blocks for as long as the helper runs (~1s: a VT bounce plus polkit).
-fn apply_now(state: TintState, brightness: f32, requested_at: SystemTime) -> bool {
+fn apply_now(state: TintState, brightness: f32, requested_at: SystemTime) -> Outcome {
     with_apply_lock(|| {
         if outdated(state, brightness) {
             // Not a failure: the change that replaced this one is what the
             // screen should show, and its own apply will say whether it landed.
             println!("backend: skipping an apply the settings have moved on from");
-            return true;
+            return Outcome::Overtaken;
         }
         if refused_since(requested_at) {
             println!("backend: skipping an apply the user already declined");
-            return false;
+            return Outcome::Failed;
         }
         let wanted = Shown::now(state, brightness);
         if answered_since(recorded_on_disk(), record_modified(), &wanted, requested_at) {
             println!("backend: skipping an apply another process just made");
-            return true;
+            return Outcome::Landed;
         }
         match apply_unlocked(state, brightness) {
             Ok(()) => {
                 record_applied(&wanted);
                 clear_backoff();
-                true
+                Outcome::Landed
             }
             // Some screens changed, so as far as the user can see the change
             // happened: don't undo their toggle. The rest is left to reconcile.
             Err(Failure::Partial) => {
                 settle_failure(&wanted, Failure::Partial);
-                true
+                Outcome::Landed
             }
-            Err(failure) => settle_failure(&wanted, failure),
+            Err(failure) => {
+                if settle_failure(&wanted, failure) {
+                    Outcome::Landed
+                } else {
+                    Outcome::Failed
+                }
+            }
         }
     })
+}
+
+/// What became of an [`apply_now`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    /// The screen shows it, or as good as: another process put it up first, or
+    /// some of the displays took it.
+    Landed,
+    /// The settings had moved on by the time it got the lock, so it was never
+    /// tried. Like a request superseded in the queue, it says nothing about the
+    /// screen, and the newer change's own apply answers for it.
+    Overtaken,
+    /// It didn't take, most often because the password prompt was dismissed.
+    Failed,
 }
 
 /// Whether the stored settings no longer ask for `state` at `brightness`, so a
@@ -1851,7 +1871,9 @@ fn every_connected_display_asleep_from(
 /// line. There is no event loop to keep responsive there, and the caller needs
 /// the outcome before it exits. Returns whether the apply landed.
 pub fn apply(state: TintState, brightness: f32) -> bool {
-    apply_now(state, brightness, SystemTime::now())
+    // Overtaken counts as done here. The change that overtook it came from
+    // somewhere else, which applies it on its own account.
+    apply_now(state, brightness, SystemTime::now()) != Outcome::Failed
 }
 
 /// Queues an [`apply_now`] on a background thread.
@@ -1879,8 +1901,9 @@ pub type Report = Box<dyn FnOnce(bool) + Send>;
 ///
 /// The report is **dropped without being called** when a newer request
 /// supersedes this one, since it is then the newer apply that describes the
-/// screen. Callers must treat that as "no answer" and leave the toggle alone,
-/// not as a failure.
+/// screen. That covers a request replaced in the queue and one whose settings
+/// moved on while it waited for the lock. Callers must treat that as "no
+/// answer" and leave the toggle alone, not as a failure.
 pub fn apply_in_background_reporting(state: TintState, brightness: f32, report: Report) {
     queue(Request::force(state, brightness, Some(report)));
 }
@@ -2008,9 +2031,16 @@ impl Request {
                 report,
                 requested_at,
             } => {
-                let ok = apply_now(state, brightness, requested_at);
-                if let Some(report) = report {
-                    report(ok);
+                // An overtaken apply drops its report unanswered, the same as
+                // one superseded in the queue. It only got further because it
+                // had left the queue before the newer change arrived.
+                let landed = match apply_now(state, brightness, requested_at) {
+                    Outcome::Landed => Some(true),
+                    Outcome::Failed => Some(false),
+                    Outcome::Overtaken => None,
+                };
+                if let (Some(report), Some(landed)) = (report, landed) {
+                    report(landed);
                 }
             }
             Request::Reconcile(state, brightness) => {
