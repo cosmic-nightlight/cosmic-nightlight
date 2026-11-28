@@ -27,9 +27,10 @@ set -eu
 
 metainfo="data/io.github.cosmic_ext_nightlight.metainfo.xml"
 
-# `cosmic-ext-nightlight (0.5.0-1) noble; urgency=medium` -> `0.5.0`
+# `cosmic-ext-nightlight (0.5.0-1) noble; urgency=medium` -> `0.5.0` and `noble`
 changelog_version=$(sed -n '1s/.*(\([^)]*\)).*/\1/p' debian/changelog)
 changelog_version=${changelog_version%-*}
+changelog_suite=$(sed -n '1s/.*) *\([^;[:space:]]*\).*/\1/p' debian/changelog)
 
 # The newest <release>, which is the one the Store renders.
 metainfo_version=$(sed -n 's/.*<release version="\([^"]*\)".*/\1/p' "$metainfo" | head -1)
@@ -71,6 +72,10 @@ if [ "$#" -gt 0 ]; then
     echo "  tag              : $tag_version"
     if [ "$tag_version" != "$cargo_version" ]; then
         echo "ERROR: tag $1 does not match the version in the tree." >&2
+        status=1
+    fi
+    if [ -z "$changelog_suite" ] || [ "$changelog_suite" = "UNRELEASED" ]; then
+        echo "ERROR: debian/changelog is still marked UNRELEASED." >&2
         status=1
     fi
     notes="docs/release-notes/v${tag_version}.md"
