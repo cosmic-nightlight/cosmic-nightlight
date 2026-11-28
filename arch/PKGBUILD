@@ -8,7 +8,7 @@
 # of it here under the name makepkg would download, and makepkg uses that:
 #
 #   pkgver=$(sed -n 's/^pkgver=//p' arch/PKGBUILD)
-#   git archive --prefix="cosmic-ext-nightlight-$pkgver/" \
+#   git archive --prefix="cosmic-nightlight-$pkgver/" \
 #       -o arch/"cosmic-ext-nightlight-$pkgver.tar.gz" HEAD
 #   (cd arch && makepkg -si)
 #
@@ -17,6 +17,8 @@
 # scripts/check-version.sh checks all of them at once.
 
 pkgname=cosmic-ext-nightlight
+# GitHub's /archive/v$pkgver.tar.gz extracts to <repo>-<version>, not $pkgname-$pkgver.
+_repo=cosmic-nightlight
 pkgver=0.7.0
 pkgrel=1
 pkgdesc='Night light and screen tint for the COSMIC desktop'
@@ -51,27 +53,27 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 prepare() {
-    cd "$pkgname-$pkgver"
+    cd "$_repo-$pkgver"
     export RUSTUP_TOOLCHAIN=stable
     cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-    cd "$pkgname-$pkgver"
+    cd "$_repo-$pkgver"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
     cargo build --frozen --release -p nightlight-helper -p cosmic-ext-nightlight
 }
 
 check() {
-    cd "$pkgname-$pkgver"
+    cd "$_repo-$pkgver"
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
     cargo test --frozen --release -p nightlight-core
 }
 
 package() {
-    cd "$pkgname-$pkgver"
+    cd "$_repo-$pkgver"
 
     install -Dm0755 target/release/cosmic-ext-nightlight-helper \
         "$pkgdir/usr/bin/cosmic-ext-nightlight-helper"

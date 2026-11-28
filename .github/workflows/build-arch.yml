@@ -63,7 +63,7 @@ jobs:
           # named after the PKGBUILD's own pkgver, so makepkg builds this commit
           # rather than fetching a tag from GitHub.
           pkgver=$(sed -n 's/^pkgver=//p' arch/PKGBUILD)
-          git archive --prefix="cosmic-ext-nightlight-$pkgver/" \
+          git archive --prefix="cosmic-nightlight-$pkgver/" \
             -o arch/"cosmic-ext-nightlight-$pkgver.tar.gz" HEAD
 
           # makepkg refuses to run as root, so build as a throwaway user. The
