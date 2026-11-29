@@ -704,13 +704,13 @@ fn report(key: &str, result: Result<(), cosmic::cosmic_config::Error>) {
 /// desktop entry of that name which starts this same applet, so until
 /// [`adopt_panel_entry`] has renamed it, that entry is our applet on the panel.
 ///
+/// The list of panels is often out of reach inside the flatpak; see
+/// [`panel_entries`] for how the panels are found then.
+///
 /// None of this is a documented interface. It is cosmic-panel's private config,
 /// which is the reason for the fail-open above rather than for not asking.
 pub fn applet_on_panel() -> Option<bool> {
-    let entries = Config::new("com.system76.CosmicPanel", 1)
-        .ok()?
-        .get::<Vec<String>>("entries")
-        .ok()?;
+    let entries = panel_entries()?;
 
     Some(entries.iter().any(|entry| {
         let Ok(panel) = Config::new(&format!("com.system76.CosmicPanel.{entry}"), 1) else {
@@ -778,7 +778,7 @@ pub fn panel_subscription() -> cosmic::iced::Subscription<Option<bool>> {
                 let mut _watchers = Vec::new();
                 let mut last = None;
                 loop {
-                    let entries = panels.get::<Vec<String>>("entries").unwrap_or_default();
+                    let entries = panel_entries().unwrap_or_default();
                     if watched_entries.as_ref() != Some(&entries) {
                         _watchers = std::iter::once(Some(panels.clone()))
                             .chain(entries.iter().map(|entry| {
@@ -824,9 +824,7 @@ pub fn add_applet_to_panel() -> Result<(), String> {
         return Ok(());
     }
 
-    let entries: Vec<String> = Config::new("com.system76.CosmicPanel", 1)
-        .and_then(|config| config.get("entries"))
-        .map_err(|err| format!("could not read the list of panels: {err}"))?;
+    let entries = panel_entries().ok_or("could not find the list of panels")?;
     let entry = pick_panel(&entries).ok_or("there is no panel to add it to")?;
 
     let panel = Config::new(&format!("com.system76.CosmicPanel.{entry}"), 1)
@@ -974,6 +972,35 @@ fn panel_names(listed: Option<Vec<String>>, cosmic: Option<&std::path::Path>) ->
         }
     }
     names
+}
+
+/// The panels that exist, for the functions that look for our applet on them.
+/// `None` when they cannot be found at all.
+///
+/// The list is in cosmic-panel's system defaults until the user adds or removes
+/// a panel, and the flatpak cannot see system defaults. Only then does this go
+/// by the panels with a config directory of the user's own, as [`panel_names`]
+/// does. A readable list is used on its own, so a directory left behind by a
+/// panel the user has since removed does not count as a panel. A panel with no
+/// directory of its own is missed, but it has only its defaults, and no default
+/// puts our applet on a panel.
+fn panel_entries() -> Option<Vec<String>> {
+    let listed = Config::new("com.system76.CosmicPanel", 1)
+        .ok()
+        .and_then(|config| config.get::<Vec<String>>("entries").ok());
+    let cosmic = crate::autostart::config_home().map(|home| home.join("cosmic"));
+    listed_or_found(listed, cosmic.as_deref())
+}
+
+/// [`panel_entries`] from what was read, split out so it can be tested.
+fn listed_or_found(
+    listed: Option<Vec<String>>,
+    cosmic: Option<&std::path::Path>,
+) -> Option<Vec<String>> {
+    if listed.is_some() {
+        return listed;
+    }
+    Some(panel_names(None, cosmic)).filter(|found| !found.is_empty())
 }
 
 fn report_adoption(entry: &str, result: Result<(), cosmic::cosmic_config::Error>) {
@@ -1753,6 +1780,29 @@ mod tests {
         );
         assert_eq!(panel_names(Some(ids(&["Panel"])), None), ids(&["Panel"]));
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn panels_are_found_by_directory_only_without_a_list() {
+        let root = std::env::temp_dir().join(format!(
+            "cosmic-nightlight-test-{}-panel-entries",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        for panel in ["Panel", "Removed"] {
+            std::fs::create_dir_all(root.join(format!("{PANEL_CONFIG_PREFIX}{panel}"))).unwrap();
+        }
+        assert_eq!(
+            listed_or_found(Some(ids(&["Panel"])), Some(&root)),
+            Some(ids(&["Panel"]))
+        );
+        assert_eq!(
+            listed_or_found(None, Some(&root)),
+            Some(ids(&["Panel", "Removed"]))
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(listed_or_found(None, Some(&root)), None);
+        assert_eq!(listed_or_found(None, None), None);
     }
 
     #[test]
