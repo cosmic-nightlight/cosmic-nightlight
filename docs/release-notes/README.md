@@ -57,7 +57,7 @@ One sentence on what this release is about.
 ### Other
 - One line, only if needed.
 
-**Full changelog:** https://github.com/cosmic-nightlight/cosmic-nightlight/compare/vA.B.C...vX.Y.Z
+**Full changelog:** https://github.com/cosmic-nightlight/cosmic-ext-nightlight/compare/vA.B.C...vX.Y.Z
 
 ## Install
 
@@ -66,7 +66,7 @@ One sentence on what this release is about.
    (or run `sudo apt install ./cosmic-ext-nightlight_X.Y.Z-1_amd64.deb`).
 3. Add the applet: **COSMIC Settings → Desktop → Panel** (or **Dock**) **→ Configure applets → Add applet → Night Light**.
 
-**On Fedora, Arch Linux or NixOS, or want the Flatpak?** See the [install steps in the README](https://github.com/cosmic-nightlight/cosmic-nightlight/blob/vX.Y.Z/README.md#install).
+**On Fedora, Arch Linux or NixOS, or want the Flatpak?** See the [install steps in the README](https://github.com/cosmic-nightlight/cosmic-ext-nightlight/blob/vX.Y.Z/README.md#install).
 ```
 
 See [v0.7.0.md](v0.7.0.md) for a finished example.

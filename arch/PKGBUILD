@@ -8,7 +8,7 @@
 # of it here under the name makepkg would download, and makepkg uses that:
 #
 #   pkgver=$(sed -n 's/^pkgver=//p' arch/PKGBUILD)
-#   git archive --prefix="cosmic-nightlight-$pkgver/" \
+#   git archive --prefix="cosmic-ext-nightlight-$pkgver/" \
 #       -o arch/"cosmic-ext-nightlight-$pkgver.tar.gz" HEAD
 #   (cd arch && makepkg -si)
 #
@@ -18,12 +18,12 @@
 
 pkgname=cosmic-ext-nightlight
 # GitHub's /archive/v$pkgver.tar.gz extracts to <repo>-<version>, not $pkgname-$pkgver.
-_repo=cosmic-nightlight
+_repo=cosmic-ext-nightlight
 pkgver=0.7.0
 pkgrel=1
 pkgdesc='Night light and screen tint for the COSMIC desktop'
 arch=('x86_64')
-url='https://github.com/cosmic-nightlight/cosmic-nightlight'
+url='https://github.com/cosmic-nightlight/cosmic-ext-nightlight'
 license=('MPL-2.0')
 depends=(
     'gcc-libs'

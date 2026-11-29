@@ -133,7 +133,7 @@ rustPlatform.buildRustPackage (
 
     meta = {
       description = "Night light and screen tint for the COSMIC desktop";
-      homepage = "https://github.com/cosmic-nightlight/cosmic-nightlight";
+      homepage = "https://github.com/cosmic-nightlight/cosmic-ext-nightlight";
       license = lib.licenses.mpl20;
       platforms = lib.platforms.linux;
       mainProgram = "cosmic-ext-nightlight";

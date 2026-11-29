@@ -28,7 +28,7 @@ Release:        1%{?dist}
 Summary:        Night light and screen tint for the COSMIC desktop
 
 License:        MPL-2.0
-URL:            https://github.com/cosmic-nightlight/cosmic-nightlight
+URL:            https://github.com/cosmic-nightlight/cosmic-ext-nightlight
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  cargo

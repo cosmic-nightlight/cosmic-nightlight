@@ -45,17 +45,17 @@
   <screenshots>
     <screenshot type="default">
       <caption>Panel applet popup with temperature control and toggle</caption>
-      <image type="source">https://raw.githubusercontent.com/cosmic-nightlight/cosmic-nightlight/main/docs/screenshots/applet_dark.png</image>
+      <image type="source">https://raw.githubusercontent.com/cosmic-nightlight/cosmic-ext-nightlight/main/docs/screenshots/applet_dark.png</image>
     </screenshot>
     <screenshot>
       <caption>Settings window with the sunset-to-sunrise schedule, temperature, and brightness</caption>
-      <image type="source">https://raw.githubusercontent.com/cosmic-nightlight/cosmic-nightlight/main/docs/screenshots/settings_dark.png</image>
+      <image type="source">https://raw.githubusercontent.com/cosmic-nightlight/cosmic-ext-nightlight/main/docs/screenshots/settings_dark.png</image>
     </screenshot>
   </screenshots>
 
   <releases>
     <release version="0.7.0" date="2026-11-29">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.7.0</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.7.0</url>
       <description>
         <p>
           Night Light now changes the screen smoothly, without the brief flicker.
@@ -68,7 +68,7 @@
       </description>
     </release>
     <release version="0.6.1" date="2026-11-09">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.6.1</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.6.1</url>
       <description>
         <p>
           The store page now says Night Light is an unofficial app, and that it works on COSMIC where most night light apps don't yet.
@@ -76,7 +76,7 @@
       </description>
     </release>
     <release version="0.6.0" date="2026-11-06">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.6.0</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.6.0</url>
       <description>
         <p>
           Fixes several screen bugs, keeps Bluetooth headphones connected, and adds a keyboard shortcut.
@@ -94,7 +94,7 @@
       </description>
     </release>
     <release version="0.5.1" date="2026-09-12">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.5.1</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.5.1</url>
       <description>
         <p>
           The flatpak build now works on Fedora Atomic, and every release carries a ready-built bundle.
@@ -110,7 +110,7 @@
       </description>
     </release>
     <release version="0.5.0" date="2026-07-31">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.5.0</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.5.0</url>
       <description>
         <p>
           The schedule can now follow the real sun, and the app can be installed as a flatpak that sets itself up the first time you turn it on.
@@ -130,7 +130,7 @@
       </description>
     </release>
     <release version="0.4.0" date="2026-07-29">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.4.0</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.4.0</url>
       <description>
         <p>
           The applet now keeps to the schedule by itself, so nothing has to run in the background for the screen to warm up on time.
@@ -146,7 +146,7 @@
       </description>
     </release>
     <release version="0.3.1" date="2026-06-15">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.3.1</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.3.1</url>
       <description>
         <p>Fixes around autostart and uninstall.</p>
         <ul>
@@ -157,7 +157,7 @@
       </description>
     </release>
     <release version="0.3.0" date="2026-06-15">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.3.0</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.3.0</url>
       <description>
         <p>
           Renamed from "Night Shift" to "Night Light". Settings move to ~/.config/cosmic/io.github.cosmic_ext_nightlight/ and are not carried over automatically.
@@ -170,7 +170,7 @@
       </description>
     </release>
     <release version="0.2.0" date="2026-06-14">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.2.0</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.2.0</url>
       <description>
         <p>The GUI moves into a COSMIC panel applet.</p>
         <ul>
@@ -181,7 +181,7 @@
       </description>
     </release>
     <release version="0.1.0" date="2026-06-14">
-      <url type="details">https://github.com/cosmic-nightlight/cosmic-nightlight/releases/tag/v0.1.0</url>
+      <url type="details">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases/tag/v0.1.0</url>
       <description>
         <p>
           First release: a libcosmic GUI, a systemd user scheduler, and the privileged DRM gamma helper invoked through polkit.
@@ -190,8 +190,8 @@
     </release>
   </releases>
 
-  <url type="homepage">https://github.com/cosmic-nightlight/cosmic-nightlight</url>
-  <url type="bugtracker">https://github.com/cosmic-nightlight/cosmic-nightlight/issues</url>
+  <url type="homepage">https://github.com/cosmic-nightlight/cosmic-ext-nightlight</url>
+  <url type="bugtracker">https://github.com/cosmic-nightlight/cosmic-ext-nightlight/issues</url>
 
   <categories>
     <category>Utility</category>

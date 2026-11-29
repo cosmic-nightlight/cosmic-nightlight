@@ -44,7 +44,7 @@ This is an unofficial community project. It isn't made or endorsed by System76.
 **1. Get the package.** On Pop!_OS or Ubuntu:
 
 - Download the latest `cosmic-ext-nightlight_*.deb` from the
-  [Releases](https://github.com/cosmic-nightlight/cosmic-nightlight/releases)
+  [Releases](https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases)
   page.
 - Open it with the **COSMIC Store** and click **Install**
   (or run `sudo apt install ./cosmic-ext-nightlight_*.deb`).
@@ -55,7 +55,7 @@ On another system, open yours below:
 <summary><b>Fedora</b></summary>
 
 You'll need Fedora 44 or newer. Download the latest `cosmic-ext-nightlight-*.rpm`
-from the [Releases](https://github.com/cosmic-nightlight/cosmic-nightlight/releases)
+from the [Releases](https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases)
 page and run:
 
 ```sh
@@ -70,7 +70,7 @@ On Fedora Atomic, use the Flatpak below instead.
 <summary><b>Arch Linux</b></summary>
 
 Download the latest `cosmic-ext-nightlight-*.pkg.tar.zst` from the
-[Releases](https://github.com/cosmic-nightlight/cosmic-nightlight/releases)
+[Releases](https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases)
 page and run:
 
 ```sh
@@ -85,13 +85,13 @@ If you have an older version installed, type `y` when pacman asks to remove
 <details>
 <summary><b>NixOS</b></summary>
 
-If something doesn't work, please [open an issue](https://github.com/cosmic-nightlight/cosmic-nightlight/issues).
+If something doesn't work, please [open an issue](https://github.com/cosmic-nightlight/cosmic-ext-nightlight/issues).
 The flatpak doesn't work on NixOS.
 
 If your system uses a flake, add this line inside `inputs` in `/etc/nixos/flake.nix`:
 
 ```nix
-cosmic-ext-nightlight.url = "github:cosmic-nightlight/cosmic-nightlight/v0.7.0";
+cosmic-ext-nightlight.url = "github:cosmic-nightlight/cosmic-ext-nightlight/v0.7.0";
 ```
 
 Add `cosmic-ext-nightlight` to the list after `outputs = {`, and add these two
@@ -145,7 +145,7 @@ to your version:
 {
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
-    cosmic-ext-nightlight.url = "github:cosmic-nightlight/cosmic-nightlight/v0.7.0";
+    cosmic-ext-nightlight.url = "github:cosmic-nightlight/cosmic-ext-nightlight/v0.7.0";
   };
 
   outputs = { nixpkgs, cosmic-ext-nightlight, ... }: {
@@ -176,7 +176,7 @@ Use this command from now on whenever you rebuild your system.
 <summary><b>Flatpak</b> (optional, any system except NixOS)</summary>
 
 Download the latest `cosmic-ext-nightlight-*.flatpak` from the
-[Releases](https://github.com/cosmic-nightlight/cosmic-nightlight/releases)
+[Releases](https://github.com/cosmic-nightlight/cosmic-ext-nightlight/releases)
 page.
 
 **New install (or updating from 0.7.0+):**

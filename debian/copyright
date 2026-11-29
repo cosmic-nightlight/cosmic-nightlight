@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: cosmic-ext-nightlight
-Source: https://github.com/cosmic-nightlight/cosmic-nightlight
+Source: https://github.com/cosmic-nightlight/cosmic-ext-nightlight
 
 Files: *
 Copyright: 2026 Daniel Watts <danielcwtts@gmail.com>
