@@ -24,7 +24,7 @@ cosmic-ext-nightlight (0.7.0-1) noble; urgency=medium
     moves your settings over and removes the old version. The first change
     asks for your password once.
 
- -- Daniel Watts <danielcwtts@gmail.com>  Sat, 28 Nov 2026 12:00:00 -0600
+ -- Daniel Watts <danielcwtts@gmail.com>  Sun, 29 Nov 2026 12:00:00 -0600
 
 cosmic-nightlight (0.6.1-1) noble; urgency=medium
 

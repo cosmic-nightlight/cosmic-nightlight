@@ -186,7 +186,7 @@ done
 %{_userunitdir}/cosmic-nightlight.service
 
 %changelog
-* Sat Nov 28 2026 Daniel Watts <danielcwtts@gmail.com> - 0.7.0-1
+* Sun Nov 29 2026 Daniel Watts <danielcwtts@gmail.com> - 0.7.0-1
 - Update to 0.7.0.
 
 * Mon Nov 09 2026 Daniel Watts <danielcwtts@gmail.com> - 0.6.1-1
