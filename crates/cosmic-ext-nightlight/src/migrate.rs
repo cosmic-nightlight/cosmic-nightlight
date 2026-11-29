@@ -48,16 +48,25 @@ fn import_settings_in(cosmic: &Path) {
         return;
     }
 
-    let staging = new_parent.join(format!(".{version}.import-{}", std::process::id()));
+    let staging = match create_staging(&new_parent, &version) {
+        Ok(staging) => staging,
+        Err(err) => {
+            eprintln!(
+                "cosmic-ext-nightlight: could not carry the settings over from {old:?}: {err}"
+            );
+            return;
+        }
+    };
     let copied = (|| -> io::Result<usize> {
-        let _ = fs::remove_dir_all(&staging);
-        fs::create_dir_all(&staging)?;
         let mut count = 0;
         for entry in fs::read_dir(&old)? {
             let entry = entry?;
-            // Each setting is one plain file. Anything else is not ours.
-            if entry.file_type()?.is_file() {
-                fs::copy(entry.path(), staging.join(entry.file_name()))?;
+            let path = entry.path();
+            // Each setting is one plain file. Anything else is not ours. A
+            // symlink to one counts, as dotfile managers like Home Manager and
+            // Stow leave them, and the copy is of the file it points to.
+            if path.is_file() {
+                fs::copy(&path, staging.join(entry.file_name()))?;
                 count += 1;
             }
         }
@@ -68,6 +77,7 @@ fn import_settings_in(cosmic: &Path) {
         }
         Ok(count)
     })();
+    // Only ever our own, which the rename has already taken if it landed.
     let _ = fs::remove_dir_all(&staging);
 
     match copied {
@@ -79,6 +89,31 @@ fn import_settings_in(cosmic: &Path) {
             )
         }
     }
+}
+
+/// Makes an empty staging directory for [`import_settings_in`] that no other
+/// process is using.
+///
+/// The process ID alone is not enough to tell two importers apart: every
+/// flatpak instance has a PID namespace of its own, so they all tend to get the
+/// same small number. Creating the directory, rather than reusing one that is
+/// already there, is what makes it ours, so a name that is taken just moves on
+/// to the next.
+fn create_staging(parent: &Path, version: &str) -> io::Result<PathBuf> {
+    fs::create_dir_all(parent)?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let pid = std::process::id();
+    for attempt in 0u32.. {
+        let staging = parent.join(format!(".{version}.import-{pid}-{nanos}-{attempt}"));
+        match fs::create_dir(&staging) {
+            Ok(()) => return Ok(staging),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists && attempt < 100 => {}
+            Err(err) => return Err(err),
+        }
+    }
+    unreachable!("the loop returns by its hundredth attempt")
 }
 
 /// Removes the XDG autostart entry that the old "Start on login" toggle wrote.
@@ -583,6 +618,46 @@ mod tests {
 
         assert_eq!(fs::read_to_string(new.join("temperature")).unwrap(), "4500");
         assert!(!new.join("schedule").exists());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn symlinked_settings_are_carried_over() {
+        let root = scratch("import-symlink");
+        let old = root.join(OLD_APP_ID).join("v1");
+        fs::create_dir_all(&old).unwrap();
+        let dotfiles = root.join("dotfiles");
+        fs::create_dir_all(&dotfiles).unwrap();
+        fs::write(dotfiles.join("temperature"), "3200").unwrap();
+        symlink(dotfiles.join("temperature"), old.join("temperature")).unwrap();
+
+        import_settings_in(&root);
+
+        let copied = root.join(APP_ID).join("v1").join("temperature");
+        assert_eq!(fs::read_to_string(&copied).unwrap(), "3200");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn another_importers_staging_directory_is_left_alone() {
+        let root = scratch("import-staging");
+        old_settings(&root);
+        // What a second flatpak instance, with the same PID inside its own
+        // namespace, would be partway through filling.
+        let theirs = root
+            .join(APP_ID)
+            .join(format!(".v1.import-{}", std::process::id()));
+        fs::create_dir_all(&theirs).unwrap();
+        fs::write(theirs.join("temperature"), "3200").unwrap();
+
+        import_settings_in(&root);
+
+        assert!(theirs.join("temperature").is_file());
+        let new = root.join(APP_ID).join("v1");
+        assert_eq!(
+            fs::read_to_string(new.join("schedule")).unwrap(),
+            "\"custom\""
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 
