@@ -294,7 +294,9 @@ unchanged from contract 1. Contract 3 delivers the helper that changes the
 screen without a VT bounce. Contract 4 adds `--fade-ms` and `--live`, which the
 GUI relies on for fades and for previews while a slider is dragged. Contract 5
 is another bump of the second kind, for the helper-side fixes from the 0.7.0
-audit, so hosts set up by a 0.7.0 Nightly pick them up.
+audit, so hosts set up by a 0.7.0 Nightly pick them up. Contract 6 is one more,
+for the helper-side fixes from the fourth audit: no VT bounce when the displays
+fall asleep during a fade, and no change to another user's screen.
 
 ## The setup UI
 

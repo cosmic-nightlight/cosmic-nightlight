@@ -418,7 +418,12 @@ pub fn is_root() -> bool {
 /// Nightly get the helper-side fixes from the 0.7.0 audit: the screen left
 /// alone while every display is asleep, handles borrowed from the caller's own
 /// compositor only, and `--off` resetting brightness too.
-pub const HELPER_CONTRACT: u32 = 5;
+///
+/// Contract 6 leaves it as it was too. It exists so that hosts set up by a
+/// 0.7.0 Nightly get the helper-side fixes from the fourth audit: no VT bounce
+/// when the displays fall asleep during a fade, and another user's screen left
+/// alone.
+pub const HELPER_CONTRACT: u32 = 6;
 
 /// The line `cosmic-ext-nightlight-helper --version` prints.
 ///
