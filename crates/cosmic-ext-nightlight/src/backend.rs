@@ -1632,6 +1632,17 @@ pub fn reconcile(state: TintState, brightness: f32) -> Reconcile {
             if !DEFERRING_WHILE_ASLEEP.swap(true, Ordering::Relaxed) {
                 println!("backend: deferring an unasked apply: every connected display is asleep");
             }
+            // Note that the displays went dark, keeping the tint the record
+            // already had. A display that comes back on can come up without its
+            // tint, and the record is how the wake gets noticed: without this
+            // it still listed the displays from before, so waking them all at
+            // once matched it and nothing re-applied.
+            if let Some(record) = record.filter(|record| record.displays != "-") {
+                record_applied(&Shown {
+                    displays: lit_displays_from(Vec::new()),
+                    ..record
+                });
+            }
             return Reconcile::Pending;
         }
         DEFERRING_WHILE_ASLEEP.store(false, Ordering::Relaxed);
