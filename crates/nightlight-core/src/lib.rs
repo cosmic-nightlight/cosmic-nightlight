@@ -209,17 +209,27 @@ pub fn apply_with(
     // machine where borrowing should work is the first thing to look into.
     let reason = if !ours_on_screen {
         "the session is not in the foreground"
-    } else if drm::apply_borrowed(kelvin, brightness, fade) == 0 {
-        "no display took the change through the compositor's handle"
     } else {
+        let borrowed = drm::apply_borrowed(kelvin, brightness, fade);
         // Trust the screen, not the count: a display the borrowed handle could
-        // not reach still needs the bounce below.
+        // not reach still needs the bounce below. Asked even when no display
+        // took the change, since that is also what every display going to sleep
+        // during the fade looks like.
         match drm::showing(kelvin, brightness) {
-            drm::Showing::All(crtcs) => {
+            drm::Showing::All(crtcs) if borrowed > 0 => {
                 return Ok(Applied {
                     crtcs,
                     failed_cards: 0,
                     route: Route::Borrowed,
+                });
+            }
+            // Already showing, though not through this write. Some other
+            // writer got there first, so there is nothing left to do.
+            drm::Showing::All(crtcs) => {
+                return Ok(Applied {
+                    crtcs,
+                    failed_cards: 0,
+                    route: Route::Unchanged,
                 });
             }
             // The displays went to sleep during the fade. As in the check
@@ -232,9 +242,13 @@ pub fn apply_with(
                     route: Route::Unchanged,
                 });
             }
-            drm::Showing::Different => {}
+            drm::Showing::Different if borrowed == 0 => {
+                "no display took the change through the compositor's handle"
+            }
+            drm::Showing::Different => {
+                "some displays did not take the change through the compositor's handle"
+            }
         }
-        "some displays did not take the change through the compositor's handle"
     };
     eprintln!("nightlight-core: needs a VT bounce because {reason}");
     if options.live {
