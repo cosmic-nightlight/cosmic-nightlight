@@ -37,6 +37,11 @@
 
 set -euo pipefail
 
+# pkexec keeps the caller's umask, and a few of the files below are written with
+# a plain redirect. Under a umask like 0000 that would leave a root systemd unit
+# writable by other users, so set the usual one before writing anything.
+umask 022
+
 if [[ "$(id -u)" -ne 0 ]]; then
     echo "cosmic-ext-nightlight-setup: must run as root; invoke it through pkexec." >&2
     exit 1
@@ -130,6 +135,12 @@ ExecStart=/bin/bash /var/lib/cosmic-ext-nightlight/cleanup.sh %i
 [Install]
 WantedBy=multi-user.target
 EOF
+
+    # A redirect keeps the mode of a file that is already there, so the umask
+    # above does not fix one an earlier setup wrote under a looser umask.
+    chmod 0644 "$state_dir/sums" "$state_dir/roots" \
+        "$unit_dir/cosmic-ext-nightlight-cleanup.path" \
+        "$unit_dir/cosmic-ext-nightlight-cleanup@.service" || return 1
 
     systemctl daemon-reload &&
         systemctl enable cosmic-ext-nightlight-cleanup@boot.service &&
