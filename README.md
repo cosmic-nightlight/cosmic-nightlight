@@ -14,9 +14,9 @@ Night Light is an applet for the COSMIC desktop that warms your screen's colors
 at night to cut blue light. It can follow your local sunset and sunrise or a
 schedule you set, and it can also dim the screen when the night light turns on.
 
-COSMIC won't have a built-in night light until Epoch 3. The usual tools
-(`redshift`, `gammastep`, `wlsunset`) don't work on it either. See
-[How it works](#how-it-works).
+COSMIC won't have a built-in night light until Epoch 3 ([cosmic-epoch#2498]).
+The usual tools (`redshift`, `gammastep`, `wlsunset`) don't work on it either.
+See [How it works](#how-it-works).
 
 This is an unofficial community project. It isn't made or endorsed by System76.
 
@@ -322,28 +322,23 @@ is one file, and no coding is needed. Partial translations are welcome. See
 
 ## How it works
 
-COSMIC's compositor doesn't yet support the Wayland protocol that night light
-tools use to change screen colors ([cosmic-comp#764]). A built-in night light is
-planned for COSMIC Epoch 3 ([cosmic-comp#2059], [cosmic-epoch#2498]).
+COSMIC doesn't support the Wayland protocol that night light tools use to
+change screen colors yet ([cosmic-comp#764]). So this app writes the colors
+straight to the kernel's display driver (DRM) instead.
 
-So this app skips Wayland and writes the color curve straight to the kernel's
-graphics layer (DRM), the same way `redshift` does outside a desktop. COSMIC
-holds an exclusive lock on the display (DRM master), so other programs can't
-normally change it.
-
-To get around that, a root helper borrows a copy of COSMIC's own handle to the
-display and writes the colors through it. The kernel accepts that as coming
-from COSMIC, and nothing on screen is interrupted.
+COSMIC holds an exclusive lock on the display (DRM master), so normally nothing
+else can change it. A root helper borrows a copy of COSMIC's own handle to the
+display and writes the colors through that. The kernel treats it as coming from
+COSMIC.
 
 If that doesn't work on your system, the helper falls back to the method used
-by [jjo/drm-colortemp]. It switches to another virtual terminal so COSMIC
-releases the lock, writes the colors, then switches back. You may see a brief
-flicker when this happens.
+by [jjo/drm-colortemp]. It switches to another virtual terminal so COSMIC lets
+go of the lock, writes the colors and switches back. This is what causes the
+brief flicker.
 
 The color curve uses Tanner Helland's color temperature formula. For how the
 code is laid out, see [docs/architecture.md](docs/architecture.md).
 
 [cosmic-comp#764]: https://github.com/pop-os/cosmic-comp/issues/764
-[cosmic-comp#2059]: https://github.com/pop-os/cosmic-comp/issues/2059
 [cosmic-epoch#2498]: https://github.com/pop-os/cosmic-epoch/issues/2498
 [jjo/drm-colortemp]: https://github.com/jjo/drm-colortemp
