@@ -526,6 +526,15 @@ impl cosmic::Application for SettingsWindow {
                         self.settings.schedule = previous;
                     }
                 }
+
+                // Reconcile straight away once the setup lands: any schedule parked while
+                // the host was unset-up comes back immediately, and a tint cleared by
+                // uninstalling 0.6 returns without waiting up to 15 seconds for the next
+                // tick.
+                if self.setup == backend::HostSetup::Ready {
+                    self.resync();
+                    self.reconcile();
+                }
             }
             Message::SetAutostart(enabled) => {
                 match autostart::set_enabled(enabled) {
@@ -766,24 +775,32 @@ impl SettingsWindow {
     /// stored, so there is no "already dismissed" flag to go stale — and it comes
     /// back correctly if the helper is ever removed.
     fn host_setup_row(&self) -> Option<Element<'_, Message>> {
-        let (title, description) = match self.setup {
+        // Says *why* the password is being asked for, because the place the
+        // question actually gets asked cannot. pkexec picks its wording from the
+        // program's path, and a flatpak's path carries the commit hash, so no
+        // polkit action can be written to match it. See
+        // docs/flatpak-design.md. This row is the only place the reason fits.
+        //
+        // Worded as an update for a helper that is only outdated, and for
+        // anyone coming from before 0.7.0, whose old helper this one cannot use
+        // but who did a setup once already.
+        let update = match self.setup {
             backend::HostSetup::Ready => return None,
-            // Says *why* the password is being asked for, because the place the
-            // question actually gets asked cannot. pkexec picks its wording from
-            // the program's path, and a flatpak's path carries the commit hash,
-            // so no polkit action can be written to match it — see
-            // docs/flatpak-design.md. This row is the only place the reason fits.
-            backend::HostSetup::Needed => (fl!("setup-title"), fl!("setup-description")),
-            backend::HostSetup::Outdated => (
-                fl!("setup-outdated-title"),
-                fl!("setup-outdated-description"),
-            ),
+            backend::HostSetup::Needed => backend::setup_is_update(),
+            backend::HostSetup::Outdated => true,
         };
-
-        let action = if matches!(self.setup, backend::HostSetup::Outdated) {
-            fl!("setup-action-update")
+        let (title, description, action) = if update {
+            (
+                fl!("setup-update-title"),
+                fl!("setup-update-description"),
+                fl!("setup-action-update"),
+            )
         } else {
-            fl!("setup-action")
+            (
+                fl!("setup-title"),
+                fl!("setup-description"),
+                fl!("setup-action"),
+            )
         };
 
         // No `on_press` while busy, which is what makes the button inert — the

@@ -308,9 +308,10 @@ contract bump means the installed helper needs replacing.
 No wizard, no modal, no first-run gate. That is a deliberate reading of what this
 app is: it works before the setup, and only pays a password prompt per change. A
 startup wizard would tell the user the opposite, and would put a chore in front of
-a night light. So the row is worded as the benefit — *Skip the password prompt* —
-rather than as a requirement, and says *Update the installed helper* when the
-contract has moved, since the remedy is the same script.
+a night light. So the row is worded as *Set up Night Light* (with *Set Up*) for
+fresh installs, and *Update Night Light* (with *Update*) when updating from
+before 0.7.0 or when the helper contract has moved, since the remedy is the same
+script.
 
 Its existence is **derived, never stored**: it renders when
 `backend::host_setup()` reports anything other than `Ready`. There is no

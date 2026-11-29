@@ -102,8 +102,10 @@ setup-title = Set up Night Light
 setup-description = Turning on the night light needs a one-time system permission.
 setup-action = Set Up
 
-setup-outdated-title = Update the installed helper
-setup-outdated-description = The helper Night Light installed came from an older version and is missing fixes this one needs. Running the setup again replaces it.
+# In place of the three above for someone who had set it up before, from an
+# older version.
+setup-update-title = Update Night Light
+setup-update-description = Night Light needs your password once to finish updating.
 setup-action-update = Update
 
 # On the button while the password prompt is up.

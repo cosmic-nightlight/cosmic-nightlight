@@ -568,11 +568,25 @@ pub fn retire_old_flatpak() {
     });
 }
 
+/// Whether the setup this flatpak offers is, to the user, finishing an update.
+///
+/// Anyone who used Night Light before 0.7.0 has seen a setup already, and a
+/// second one worded as a first-time permission reads like the upgrade failed.
+/// Their settings under the old app ID give them away, and stay true for good,
+/// which is fine: the update wording still fits a setup asked for again later.
+pub fn setup_is_update() -> bool {
+    static ANSWER: OnceLock<bool> = OnceLock::new();
+    *ANSWER.get_or_init(|| in_flatpak() && had_old_app_id())
+}
+
 /// Whether this user has settings under the old app ID, which anyone who ran
 /// the old flatpak does.
 fn had_old_app_id() -> bool {
-    crate::autostart::config_home()
-        .is_some_and(|home| home.join("cosmic").join(config::OLD_APP_ID).is_dir())
+    crate::autostart::config_home().is_some_and(|home| had_old_app_id_in(&home))
+}
+
+fn had_old_app_id_in(config_home: &std::path::Path) -> bool {
+    config_home.join("cosmic").join(config::OLD_APP_ID).is_dir()
 }
 
 /// The file that records the old flatpak as gone. In the sandbox this is under
@@ -3842,5 +3856,28 @@ mod tests {
                 "/nix/store/abc-cosmic-ext-nightlight-0.6.0/libexec/cosmic-ext-nightlight-helper"
             ))
         );
+    }
+
+    #[test]
+    fn old_app_id_detection_requires_a_directory() {
+        let root = std::env::temp_dir().join(format!(
+            "cosmic-ext-nightlight-old-app-id-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let cosmic_dir = root.join("cosmic");
+        std::fs::create_dir_all(&cosmic_dir).unwrap();
+
+        assert!(!had_old_app_id_in(&root));
+
+        let old_path = cosmic_dir.join(config::OLD_APP_ID);
+        std::fs::write(&old_path, "").unwrap();
+        assert!(!had_old_app_id_in(&root));
+
+        std::fs::remove_file(&old_path).unwrap();
+        std::fs::create_dir_all(&old_path).unwrap();
+        assert!(had_old_app_id_in(&root));
+
+        std::fs::remove_dir_all(&root).unwrap();
     }
 }
