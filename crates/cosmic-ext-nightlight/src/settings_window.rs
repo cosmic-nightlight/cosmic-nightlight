@@ -81,9 +81,11 @@ const CUSTOM_SHORTCUTS_PAGE: &[&[&str]] = &[&["keyboard", "shortcuts", "custom"]
 /// Runs the settings window.
 pub fn run() -> cosmic::iced::Result {
     let settings = cosmic::app::Settings::default()
-        // Tall enough to open with every section visible, including the two
-        // schedule time pickers, rather than starting part-scrolled.
-        .size(Size::new(560.0, 660.0))
+        // Wide enough for the content to reach its 600 max width with some
+        // margin on either side, and tall enough to open with every section
+        // visible, including the two schedule time pickers, rather than
+        // starting part-scrolled.
+        .size(Size::new(740.0, 660.0))
         .size_limits(Limits::NONE.min_width(MIN_WIDTH).min_height(MIN_HEIGHT));
     cosmic::app::run::<SettingsWindow>(settings, ())
 }
