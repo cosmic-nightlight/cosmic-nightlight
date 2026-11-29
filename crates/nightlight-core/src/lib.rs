@@ -153,6 +153,24 @@ pub(crate) fn invoking_uid() -> Option<u32> {
         .find_map(|var| caller_uid(std::env::var(var).ok()?.as_str()))
 }
 
+/// Whether the session in the foreground on seat0 belongs to a user other than
+/// the one who asked for this apply.
+///
+/// Callers with no user behind them, like the flatpak's uninstall cleanup, are
+/// never refused, and neither is anyone when the foreground session cannot be
+/// told: a machine without logind still gets its tint.
+fn someone_else_on_screen() -> bool {
+    let Some(uid) = invoking_uid() else {
+        return false;
+    };
+    other_user_on_screen(uid, wireplumber::foreground_uid())
+}
+
+/// [`someone_else_on_screen`] for a known caller, split out so it can be tested.
+fn other_user_on_screen(caller: u32, foreground: Option<u32>) -> bool {
+    foreground.is_some_and(|uid| uid != caller)
+}
+
 /// One of [`invoking_uid`]'s variables, read as a user other than root.
 fn caller_uid(value: &str) -> Option<u32> {
     value.parse().ok().filter(|&uid| uid != 0)
@@ -255,6 +273,19 @@ pub fn apply_with(
         return Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "this change needs a VT bounce, which a live preview must not cause",
+        ));
+    }
+    // The screen belongs to whoever is on it. A caller whose session is in the
+    // background, after a switch of user or over SSH, would otherwise bounce
+    // the other user's VT and tint their screen when no `session_vt` was given.
+    //
+    // Only asked here, as it costs two `loginctl` calls. The borrowed handle
+    // above needs no such check: it comes from the caller's own compositor,
+    // which is not the DRM master unless its session is on screen, so the
+    // kernel refuses its writes otherwise.
+    if someone_else_on_screen() {
+        return Err(io::Error::other(
+            "another user's session is in the foreground; leaving their screen alone",
         ));
     }
     let written = vt::with_master_window(session_vt, || drm::apply_all(kelvin, brightness))??;
@@ -414,6 +445,17 @@ pub fn parse_contract(output: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_users_session_on_screen_is_left_alone() {
+        assert!(other_user_on_screen(1000, Some(1001)));
+        assert!(!other_user_on_screen(1000, Some(1000)));
+    }
+
+    #[test]
+    fn an_unknown_foreground_session_does_not_refuse() {
+        assert!(!other_user_on_screen(1000, None));
+    }
 
     #[test]
     fn contract_survives_a_round_trip() {

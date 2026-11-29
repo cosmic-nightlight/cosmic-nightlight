@@ -46,7 +46,7 @@ const WATCHDOG_TIMEOUT: Duration = Duration::from_secs(15);
 /// The owner of the session in the foreground on seat0, which is whose
 /// WirePlumber the bounce disturbs. For a caller with no user behind it, like
 /// the flatpak's uninstall cleanup, which systemd runs as root.
-fn foreground_uid() -> Option<u32> {
+pub(crate) fn foreground_uid() -> Option<u32> {
     let session = loginctl(&["show-seat", "seat0", "--property=ActiveSession", "--value"])?;
     if session.is_empty() {
         return None;
@@ -56,9 +56,14 @@ fn foreground_uid() -> Option<u32> {
         .ok()
 }
 
-/// Where to find `loginctl`. pkexec resets `PATH` to the usual FHS
-/// directories, and NixOS keeps it in none of them.
-const LOGINCTL: [&str; 2] = ["loginctl", "/run/current-system/sw/bin/loginctl"];
+/// Where to find `loginctl`, by full path so a helper running as root never
+/// searches `PATH` for it. `/bin` is for distributions that have not merged
+/// `/usr`, and NixOS keeps it in none of the usual directories.
+const LOGINCTL: [&str; 3] = [
+    "/usr/bin/loginctl",
+    "/bin/loginctl",
+    "/run/current-system/sw/bin/loginctl",
+];
 
 fn loginctl(args: &[&str]) -> Option<String> {
     let output = LOGINCTL
