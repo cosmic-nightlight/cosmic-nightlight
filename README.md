@@ -20,6 +20,8 @@ See [How it works](#how-it-works).
 
 This is an unofficial community project. It isn't made or endorsed by System76.
 
+This project was called `cosmic-nightlight` before version 0.7.0. It is now `cosmic-ext-nightlight`.
+
 ## Screenshots
 
 <div align="center">
