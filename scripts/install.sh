@@ -21,6 +21,49 @@ cd "$repo_root"
 build_gui=0
 [[ "${1:-}" == "--gui" ]] && build_gui=1
 
+# A GUI from before 0.7.0, when it was named cosmic-nightlight. The old helper it
+# calls is removed below, so it has to be replaced with the new one. A link by
+# that name is the one this script makes, and means nothing old is there.
+if [[ "$build_gui" -eq 0 && -f /usr/local/bin/cosmic-nightlight && ! -L /usr/local/bin/cosmic-nightlight ]]; then
+    echo ">> Found the GUI from before 0.7.0, so updating it as well."
+    build_gui=1
+fi
+
+# Stops what is still running a GUI binary this install replaced, so the new
+# version takes over now instead of at the next login. The same as the
+# packages do, with the paths of this script (see debian/postinst):
+#   - Panel applets are stopped, and the panel brings them back within
+#     milliseconds as the new version. One from before 0.7.0 comes back through
+#     the cosmic-nightlight link.
+#   - A settings window or daemon from before 0.7.0 is closed, as it reads the
+#     settings under the old app ID and would put back the old tint. One that a
+#     systemd unit runs is killed, so systemd starts it again on the new binary.
+#   - Left alone: a "Run in Background" daemon (--managed), which hands over by
+#     itself, and windows and daemons of 0.7.0 or later.
+stop_replaced_processes() {
+    local exe dir pid old
+    for exe in /proc/[0-9]*/exe; do
+        case "$(readlink "$exe" 2>/dev/null)" in
+            "/usr/local/bin/cosmic-ext-nightlight (deleted)") old=false ;;
+            "/usr/local/bin/cosmic-nightlight (deleted)") old=true ;;
+            *) continue ;;
+        esac
+        dir=${exe%/exe}
+        pid=${dir#/proc/}
+        if grep -qxz -e --applet "$dir/cmdline" 2>/dev/null \
+            || { [[ "$(tr -cd '\0' <"$dir/cmdline" 2>/dev/null | wc -c)" -eq 1 ]] \
+                 && grep -qz '^COSMIC_PANEL_NAME=.' "$dir/environ" 2>/dev/null; }; then
+            kill "$pid" 2>/dev/null || true
+        elif [[ "$old" == true ]] && ! grep -qxz -e --managed "$dir/cmdline" 2>/dev/null; then
+            if grep -qs '/cosmic-nightlight\.service$' "$dir/cgroup"; then
+                kill -KILL "$pid" 2>/dev/null || true
+            else
+                kill "$pid" 2>/dev/null || true
+            fi
+        fi
+    done
+}
+
 echo ">> Building nightlight-helper (release)..."
 cargo build --release -p nightlight-helper
 
@@ -35,7 +78,8 @@ fi
 echo ">> Installing (requires sudo)..."
 # Before 0.7.0 these were named cosmic-nightlight. Take out an older install's
 # copies, so its helper isn't left behind with a rule that still runs it as root.
-sudo rm -f /usr/local/bin/cosmic-nightlight-helper /usr/local/bin/cosmic-nightlight \
+# The old GUI is replaced by a link further down.
+sudo rm -f /usr/local/bin/cosmic-nightlight-helper \
     /etc/polkit-1/rules.d/49-cosmic-nightlight.rules
 sudo install -o root -g root -m 0755 "$helper_bin" /usr/local/bin/cosmic-ext-nightlight-helper
 sudo install -o root -g root -m 0644 \
@@ -45,6 +89,9 @@ sudo install -o root -g root -m 0644 \
 if [[ "$build_gui" -eq 1 ]]; then
     sudo install -o root -g root -m 0755 \
         "$repo_root/target/release/cosmic-ext-nightlight" /usr/local/bin/cosmic-ext-nightlight
+    # The GUI's name before 0.7.0, which an older autostart entry, a keyboard
+    # shortcut or a running 0.6 applet may still call. Replaces the old binary.
+    sudo ln -sfn cosmic-ext-nightlight /usr/local/bin/cosmic-nightlight
     sudo install -o root -g root -m 0644 \
         "$repo_root/data/io.github.cosmic_ext_nightlight.desktop" \
         /usr/share/applications/io.github.cosmic_ext_nightlight.desktop
@@ -76,6 +123,10 @@ if [[ "$build_gui" -eq 1 ]]; then
     # Refresh the theme cache so the desktop entries resolve Icon= right away
     # rather than after the next login.
     sudo gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
+
+    # Last, once the link and the desktop entries are there for the panel to
+    # start the applet again by.
+    stop_replaced_processes
 fi
 
 echo
@@ -84,6 +135,7 @@ echo "  /usr/local/bin/cosmic-ext-nightlight-helper"
 echo "  /etc/polkit-1/rules.d/49-cosmic-ext-nightlight.rules"
 if [[ "$build_gui" -eq 1 ]]; then
     echo "  /usr/local/bin/cosmic-ext-nightlight"
+    echo "  /usr/local/bin/cosmic-nightlight -> cosmic-ext-nightlight"
     echo "  /usr/share/applications/io.github.cosmic_ext_nightlight.desktop"
     echo "  /usr/share/applications/io.github.cosmic_nightlight.desktop"
     echo "  /usr/share/applications/io.github.cosmic_ext_nightlight.Settings.desktop"
@@ -95,7 +147,7 @@ if [[ "$build_gui" -eq 1 ]]; then
     echo 'Open "Night Light Settings" from the launcher to change the schedule.'
 fi
 echo
-echo "Test it (will briefly flip VTs and warm the screen):"
+echo "Test it (warms the screen):"
 echo "  pkexec /usr/local/bin/cosmic-ext-nightlight-helper --temp 3500"
 echo "Reset:"
 echo "  pkexec /usr/local/bin/cosmic-ext-nightlight-helper --off"

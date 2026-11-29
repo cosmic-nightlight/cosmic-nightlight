@@ -138,7 +138,9 @@ fi
 # Checked under sudo: /etc/polkit-1/rules.d is 0750 root:polkitd on most
 # distros, so a test run as the user can't see the rule and skipped it.
 remove() {
-    if sudo test -e "$1"; then
+    # -L as well, for the old command's link, which dangles once the binary it
+    # points at is gone.
+    if sudo test -e "$1" || sudo test -L "$1"; then
         sudo rm -f "$1"
         echo "Removed: $1"
     fi
