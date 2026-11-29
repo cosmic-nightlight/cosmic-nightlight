@@ -360,6 +360,7 @@ impl cosmic::Application for SettingsWindow {
                     }
                 }
             }
+            Message::Toggle(_) if !self.toggle_allowed() => {}
             Message::Toggle(on) => {
                 // Relative to the schedule: see `Settings::override_for`.
                 let new_override = self.settings.override_for(on);
@@ -599,7 +600,10 @@ impl cosmic::Application for SettingsWindow {
             .add(
                 widget::settings::item::builder(fl!("app-name"))
                     .description(config::status_text(&self.settings, tint_on))
-                    .control(widget::toggler(tint_on).on_toggle(Message::Toggle)),
+                    .control(
+                        widget::toggler(tint_on)
+                            .on_toggle_maybe(self.toggle_allowed().then_some(Message::Toggle)),
+                    ),
             )
             .add(
                 widget::settings::item::builder(fl!(
@@ -712,6 +716,16 @@ impl cosmic::Application for SettingsWindow {
 }
 
 impl SettingsWindow {
+    /// Whether the on/off toggle takes clicks.
+    ///
+    /// Not while a picked schedule waits on the setup's password prompt. The
+    /// window shows that schedule before it is stored, and a toggle is judged
+    /// against the schedule it sees, so a click then would store an override
+    /// meant for a schedule that a dismissed prompt takes back.
+    fn toggle_allowed(&self) -> bool {
+        self.schedule_revert.is_none()
+    }
+
     /// Starts the one-time host setup.
     ///
     /// `schedule_revert` carries the schedule to fall back to when the setup was
