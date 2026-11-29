@@ -177,29 +177,28 @@ Use this command from now on whenever you rebuild your system.
 
 Download the latest `cosmic-ext-nightlight-*.flatpak` from the
 [Releases](https://github.com/cosmic-nightlight/cosmic-nightlight/releases)
-page and run:
+page.
+
+**New install (or updating from 0.7.0+):**
 
 ```sh
 flatpak install --user ./cosmic-ext-nightlight-*.flatpak
 ```
 
-Open **Night Light Settings** from your app launcher, turn it on, and type your
-password once to install a small helper.
-
-To remove it, run `flatpak uninstall io.github.cosmic_ext_nightlight`. This also
-removes the helper.
-
-### Upgrading
-
-If you used the flatpak from 0.5.1 or earlier, remove its old helper:
+**Upgrading from 0.6 or earlier:**
 
 ```sh
-sudo rm /usr/local/bin/cosmic-nightlight-helper /etc/polkit-1/rules.d/49-cosmic-nightlight.rules
+flatpak uninstall io.github.cosmic_nightlight && flatpak install --user ./cosmic-ext-nightlight-*.flatpak
 ```
 
-If you have the flatpak from 0.6, open Night Light Settings once after installing
-the new version. It moves your settings and panel icon over. The first time you
-turn Night Light on or off, it asks for your password and removes the old version.
+Then open **Night Light Settings** from your app launcher and click **Set Up**
+(or **Update**). Your settings and panel icon carry over on an upgrade.
+
+> If you last ran version 0.5.1 or earlier, also remove its old helper:
+> `sudo rm -f /usr/local/bin/cosmic-nightlight-helper /etc/polkit-1/rules.d/49-cosmic-nightlight.rules`
+
+To remove it later, run `flatpak uninstall io.github.cosmic_ext_nightlight`. This also
+removes the helper.
 
 </details>
 
