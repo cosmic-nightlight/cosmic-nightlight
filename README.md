@@ -231,7 +231,8 @@ crates it needs:
 
 ```sh
 sudo apt-get install flatpak flatpak-builder
-flatpak install flathub com.system76.Cosmic.BaseApp org.freedesktop.Sdk//25.08 \
+flatpak install flathub com.system76.Cosmic.BaseApp \
+    org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 \
     org.freedesktop.Sdk.Extension.rust-stable//25.08
 
 cd flatpak
@@ -239,14 +240,14 @@ python3 -m venv venv
 ./venv/bin/pip install aiohttp==3.14.5 tomlkit==0.15.2
 curl -sSLO https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/41c20aa10819cdb2a4f3ca171758a96d1955c018/cargo/flatpak-cargo-generator.py
 ./venv/bin/python flatpak-cargo-generator.py ../Cargo.lock -o cargo-sources.json
+python3 generate-local-manifest.py
 
-flatpak-builder --force-clean --user --install build io.github.cosmic_ext_nightlight.json
+flatpak-builder --force-clean --user --install build io.github.cosmic_ext_nightlight.local.json
 flatpak run io.github.cosmic_ext_nightlight
 ```
 
-This builds the latest release. To build your local changes instead, run
-`python3 generate-local-manifest.py` and build the manifest it creates. See
-[flatpak/README.md](flatpak/README.md).
+This builds from your working tree. To build the pinned release in
+`io.github.cosmic_ext_nightlight.json` instead, see [flatpak/README.md](flatpak/README.md).
 
 </details>
 
