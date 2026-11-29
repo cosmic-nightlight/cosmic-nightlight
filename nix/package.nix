@@ -125,6 +125,10 @@ rustPlatform.buildRustPackage (
     dontWrapLibcosmicApp = true;
     postFixup = ''
       wrapLibcosmicApp $out/bin/cosmic-ext-nightlight
+      # The command's name before 0.7.0, which an older autostart entry, a
+      # keyboard shortcut or a running 0.6 applet may still call. Made after
+      # the wrapping so it points at the wrapper.
+      ln -s cosmic-ext-nightlight $out/bin/cosmic-nightlight
     '';
 
     meta = {
