@@ -2194,7 +2194,7 @@ fn applied_state_path() -> Option<PathBuf> {
 pub fn applied() -> Option<Shown> {
     // Not even this process's own memory survives a new compositor: a daemon
     // run as a user service lives across a quick logout and back in.
-    if record_predates_compositor() {
+    if record_predates_compositor() || record_predates_import() {
         return None;
     }
     recorded_on_disk().or_else(|| {
@@ -2310,6 +2310,58 @@ fn record_written_since(instant: SystemTime) -> bool {
 /// catch up and every reconcile would apply again.
 fn record_predates_compositor() -> bool {
     !RECORD_UNUSABLE.load(Ordering::Relaxed) && predates(record_modified(), compositor_started())
+}
+
+/// Stops our processes trusting a record written before now. Called once the
+/// settings have been carried over from the app ID used before 0.7.0.
+///
+/// A record from then was written by 0.6, which always bounced the VT and
+/// recorded the tint whether or not it stayed up. Some compositors clear the
+/// gamma when the VT comes back (Pop's cosmic-comp re-opens the card and resets
+/// it), so the record could say the tint was up on a neutral screen. Trusted,
+/// it kept the screen neutral after the upgrade until the next toggle, schedule
+/// change or login.
+///
+/// The record is only ignored here, never removed. A 0.6 daemon can run on
+/// beside us until the session ends, and a record that disappeared would have it
+/// apply again the old way, with a bounce and a blink. Ignoring it costs one
+/// helper call, which reads the screen and changes nothing when the tint is
+/// already up, and the record that call writes is trusted as usual.
+///
+/// The moment of the import is kept as a file's mtime, not in memory. The
+/// process that imports is often gone a moment later: an applet renames its
+/// panel entry, and cosmic-panel restarts it. The file only means anything
+/// until the record is next written, and the runtime directory goes with the
+/// session.
+///
+/// Never in the flatpak, whose runtime directory is its own per app ID, so the
+/// old flatpak's record is out of sight anyway. Asking there could also cost a
+/// password prompt before the setup.
+pub fn distrust_older_record() {
+    if in_flatpak() {
+        return;
+    }
+    let Some(path) = import_marker_path() else {
+        return;
+    };
+    if let Err(err) = std::fs::write(&path, b"") {
+        eprintln!("backend: failed to mark the settings import in {path:?}: {err}");
+    }
+}
+
+/// Whether the record was written before the settings were carried over. See
+/// [`distrust_older_record`].
+fn record_predates_import() -> bool {
+    let imported = import_marker_path()
+        .and_then(|path| std::fs::metadata(path).ok())
+        .and_then(|meta| meta.modified().ok());
+    !RECORD_UNUSABLE.load(Ordering::Relaxed) && predates(record_modified(), imported)
+}
+
+/// The file whose mtime is when the settings were carried over.
+fn import_marker_path() -> Option<PathBuf> {
+    let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")?;
+    Some(PathBuf::from(runtime_dir).join("cosmic-nightlight-imported"))
 }
 
 /// The decision behind [`record_predates_compositor`], split out for tests.

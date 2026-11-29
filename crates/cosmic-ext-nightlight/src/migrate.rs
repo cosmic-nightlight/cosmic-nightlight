@@ -82,7 +82,10 @@ fn import_settings_in(cosmic: &Path) {
 
     match copied {
         Ok(0) => {}
-        Ok(_) => println!("cosmic-ext-nightlight: carried the settings over from {old:?}"),
+        Ok(_) => {
+            println!("cosmic-ext-nightlight: carried the settings over from {old:?}");
+            crate::backend::distrust_older_record();
+        }
         Err(err) => {
             eprintln!(
                 "cosmic-ext-nightlight: could not carry the settings over from {old:?}: {err}"
