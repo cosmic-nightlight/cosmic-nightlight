@@ -23,7 +23,7 @@
 %global debug_package %{nil}
 
 Name:           cosmic-ext-nightlight
-Version:        0.7.0
+Version:        0.8.0
 Release:        1%{?dist}
 Summary:        Night light and screen tint for the COSMIC desktop
 
@@ -186,6 +186,9 @@ done
 %{_userunitdir}/cosmic-nightlight.service
 
 %changelog
+* Mon Nov 30 2026 Daniel Watts <danielcwtts@gmail.com> - 0.8.0-1
+- Update to 0.8.0.
+
 * Sun Nov 29 2026 Daniel Watts <danielcwtts@gmail.com> - 0.7.0-1
 - Update to 0.7.0.
 

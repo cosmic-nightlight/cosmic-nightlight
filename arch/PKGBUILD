@@ -19,7 +19,7 @@
 pkgname=cosmic-ext-nightlight
 # GitHub's /archive/v$pkgver.tar.gz extracts to <repo>-<version>, not $pkgname-$pkgver.
 _repo=cosmic-ext-nightlight
-pkgver=0.7.0
+pkgver=0.8.0
 pkgrel=1
 pkgdesc='Night light and screen tint for the COSMIC desktop'
 arch=('x86_64')

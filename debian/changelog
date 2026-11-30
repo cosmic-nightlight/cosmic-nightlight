@@ -1,3 +1,9 @@
+cosmic-ext-nightlight (0.8.0-1) UNRELEASED; urgency=medium
+
+  * Work in progress. Replace with the release's changes before tagging.
+
+ -- Daniel Watts <danielcwtts@gmail.com>  Mon, 30 Nov 2026 12:00:00 -0600
+
 cosmic-ext-nightlight (0.7.0-1) noble; urgency=medium
 
   * Night Light now changes the screen without the brief flicker. If your
