@@ -117,9 +117,9 @@ pub fn run(managed: bool) {
         // the override has been caught up to.
         backend::defer_without_setup(&handler, &mut settings);
         config::expire_override(&handler, &mut settings);
-        let desired = settings.tint_on().then_some(settings.temperature);
+        let (desired, brightness) = settings.target();
 
-        match backend::reconcile(desired, settings.brightness as f32) {
+        match backend::reconcile(desired, brightness) {
             backend::Reconcile::Applied => match desired {
                 Some(kelvin) => println!("cosmic-ext-nightlight: applied {kelvin}K"),
                 None => println!("cosmic-ext-nightlight: cleared tint"),

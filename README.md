@@ -272,7 +272,8 @@ shortcut (defaults to Super+Shift+N).
 You can also pick a schedule:
 
 - **Sunset to Sunrise** follows the sun. It works out where you are from your
-  time zone, so it never asks for your location.
+  time zone, so it never asks for your location. The tint fades in over the
+  hour after sunset and fades out over the hour before sunrise.
 - **Custom Schedule** turns it on and off at times you pick.
 - **Off** stays manual.
 
@@ -314,11 +315,12 @@ is one file, and no coding is needed. Partial translations are welcome. See
 ## Known limitations
 
 - On some systems the screen flickers briefly (1–2 seconds) when the tint
-  changes. Most systems change without it.
+  changes. Most systems change without it. On those systems Sunset to Sunrise
+  switches at once instead of fading.
 - A monitor you plug in can take up to a minute to get the tint.
-- Sunset to Sunrise can be off by a few minutes, since it goes by your time
-  zone rather than your exact location. Use a **Custom Schedule** if you want
-  exact times.
+- Sunset to Sunrise goes by your time zone rather than your exact location, so
+  in a wide time zone it can be off by half an hour. Use a **Custom Schedule**
+  if you want exact times.
 - Requires admin rights (membership in `wheel` or `sudo`).
 
 ---

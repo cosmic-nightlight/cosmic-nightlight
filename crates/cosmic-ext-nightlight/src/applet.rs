@@ -167,12 +167,12 @@ impl cosmic::Application for NightLightApplet {
                 let click = self.toggles.started(self.settings.tint_override);
                 self.settings.tint_override = new_override;
                 config::store_override(&self.config, new_override);
-                return apply_toggle(
-                    on.then_some(self.temperature as u32),
-                    self.settings.brightness as f32,
-                    click,
-                    new_override,
-                );
+                let (state, brightness) = config::Settings {
+                    temperature: self.temperature as u32,
+                    ..self.settings
+                }
+                .target();
+                return apply_toggle(state, brightness, click, new_override);
             }
             Message::ToggleFinished {
                 click,
@@ -357,10 +357,8 @@ impl NightLightApplet {
         self.settings.temperature = self.temperature as u32;
         config::store_temperature(&self.config, self.settings.temperature);
         if self.settings.tint_on() {
-            backend::apply_in_background(
-                Some(self.settings.temperature),
-                self.settings.brightness as f32,
-            );
+            let (state, brightness) = self.settings.target();
+            backend::apply_in_background(state, brightness);
         }
     }
 
@@ -383,10 +381,8 @@ impl NightLightApplet {
     /// nothing, so it is safe to run on every config change — which is where the
     /// applet picks up a toggle or a slider moved in the settings window.
     fn show_current(&self) {
-        backend::reconcile_in_background(
-            self.settings.tint_on().then_some(self.settings.temperature),
-            self.settings.brightness as f32,
-        );
+        let (state, brightness) = self.settings.target();
+        backend::reconcile_in_background(state, brightness);
     }
 
     /// Builds the popup body: the toggle, the temperature slider, and the

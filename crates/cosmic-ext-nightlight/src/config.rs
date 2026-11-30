@@ -247,15 +247,9 @@ impl Settings {
     }
 
     /// Whether the *schedule alone* (ignoring any manual override) wants the
-    /// tint on right now. Manual mode has no time schedule, so its baseline is
-    /// always off — the tint there is driven purely by the override.
-    pub fn schedule_wants_tint(&self) -> bool {
-        self.schedule_wants_tint_at(now_minute_of_day())
-    }
-
-    /// [`Settings::schedule_wants_tint`] for an arbitrary time of day, in
-    /// minutes since midnight. Split out so the schedule logic is testable
-    /// without waiting for the clock.
+    /// tint on at `minute_of_day`, in minutes since midnight. Manual mode has no
+    /// time schedule, so its baseline is always off; the tint there is driven
+    /// purely by the override.
     fn schedule_wants_tint_at(&self, minute_of_day: u32) -> bool {
         match self.window() {
             Some((sunset, sunrise)) => is_night_at(minute_of_day, sunrise, sunset),
@@ -281,6 +275,57 @@ impl Settings {
         }
     }
 
+    /// How far the schedule alone has warmed the screen at `minute_of_day`,
+    /// from `0.0` (clear) to `1.0` (the full tint). See [`scheduled_warmth`].
+    fn schedule_warmth_at(&self, minute_of_day: u32, fades: bool) -> f64 {
+        match self.window() {
+            Some((sunset, sunrise)) => scheduled_warmth(minute_of_day, sunset, sunrise, fades),
+            None => 0.0,
+        }
+    }
+
+    /// Whether the schedule is still fading the tint in after sunset.
+    fn warming_at(&self, minute_of_day: u32, fades: bool) -> bool {
+        match self.window() {
+            Some((sunset, sunrise)) => warming(minute_of_day, sunset, sunrise, fades),
+            None => false,
+        }
+    }
+
+    /// Whether this schedule fades on this machine. See [`fades_for`].
+    fn fades(&self) -> bool {
+        fades_for(self.schedule, !flickers())
+    }
+
+    /// What the screen should show right now: the temperature, or `None` for
+    /// clear, and the brightness to show it at.
+    ///
+    /// This is [`Settings::tint_on`] plus the fade. Every path that puts the
+    /// settings on the screen goes through here, and so does the check for a
+    /// request the settings have moved on from, so they all agree on the same
+    /// in-between step while the schedule is fading.
+    pub fn target(&self) -> (Option<u32>, f32) {
+        self.target_at(now_minute_of_day(), self.fades())
+    }
+
+    /// [`Settings::target`] for an arbitrary time of day.
+    fn target_at(&self, minute_of_day: u32, fades: bool) -> (Option<u32>, f32) {
+        let brightness = self.brightness;
+        let full = (Some(self.temperature), brightness as f32);
+        match self.tint_override {
+            Override::On => full,
+            Override::Off => (None, brightness as f32),
+            Override::Auto => {
+                let warmth = self.schedule_warmth_at(minute_of_day, fades);
+                if warmth >= 1.0 {
+                    full
+                } else {
+                    blend(self.temperature, brightness, warmth)
+                }
+            }
+        }
+    }
+
     /// The override that puts the tint `on` (or off) right now.
     ///
     /// Read relative to what the schedule wants: asking for what the schedule
@@ -289,16 +334,26 @@ impl Settings {
     /// applet, the settings window and `--toggle` all decide through this, so a
     /// flip means the same thing wherever it came from.
     pub fn override_for(&self, on: bool) -> Override {
-        override_for_at(on, self.schedule_wants_tint())
+        let minute = now_minute_of_day();
+        let fades = self.fades();
+        override_for_at(
+            on,
+            self.schedule_wants_tint_at(minute),
+            self.warming_at(minute, fades),
+        )
     }
 
     /// Whether the schedule has caught up to the manual override — the override
     /// now asks for what the schedule would anyway, so it has served its purpose
     /// and should lapse. `Auto` is never "caught up": there is nothing to expire.
-    fn override_caught_up_at(&self, minute_of_day: u32) -> bool {
+    ///
+    /// Forced on waits for the fade after sunset to finish. Lapsing at sunset
+    /// itself would hand the screen to a schedule that starts out clear, and
+    /// the tint the user asked for would vanish and then fade back in.
+    fn override_caught_up_at(&self, minute_of_day: u32, fades: bool) -> bool {
         let want = self.schedule_wants_tint_at(minute_of_day);
         match self.tint_override {
-            Override::On => want,
+            Override::On => want && !self.warming_at(minute_of_day, fades),
             Override::Off => !want,
             Override::Auto => false,
         }
@@ -320,7 +375,7 @@ impl Settings {
     /// the schedule catches up to it.
     fn override_for_schedule_at(&self, schedule: Schedule, minute_of_day: u32) -> Override {
         match schedule {
-            Schedule::Manual => override_for_at(self.tint_on_at(minute_of_day), false),
+            Schedule::Manual => override_for_at(self.tint_on_at(minute_of_day), false, false),
             Schedule::Solar | Schedule::Custom => self.tint_override,
         }
     }
@@ -328,13 +383,122 @@ impl Settings {
 
 /// [`Settings::override_for`] given what the schedule wants, so it can be
 /// tested without the clock.
-fn override_for_at(on: bool, schedule_wants: bool) -> Override {
-    if on == schedule_wants {
-        Override::Auto
-    } else if on {
-        Override::On
-    } else {
+///
+/// Turning the tint on while the schedule is still fading it in sets
+/// [`Override::On`], even though the schedule already counts as on. Handing it
+/// back to the schedule there would answer the click with a screen that is
+/// barely tinted, if at all. The override then lapses once the fade is done.
+fn override_for_at(on: bool, schedule_wants: bool, warming: bool) -> Override {
+    if on {
+        if schedule_wants && !warming {
+            Override::Auto
+        } else {
+            Override::On
+        }
+    } else if schedule_wants {
         Override::Off
+    } else {
+        Override::Auto
+    }
+}
+
+/// How long the schedule takes to fade the tint in after sunset, and to fade it
+/// out before sunrise, in minutes.
+///
+/// An hour is about how long it takes to get dark after sunset. It also hides
+/// most of the error in the sunset time. That comes from the time zone rather
+/// than the user's real location, and in a wide zone it can be off by half an
+/// hour or more (see [`crate::solar`]). Starting slowly at a sunset that is too
+/// early means hardly anything shows until the real one.
+pub const FADE_MINUTES: u32 = 60;
+
+/// Whether `schedule` fades the tint in and out, rather than switching it at
+/// the boundary, on a machine where `can_fade`.
+///
+/// Only [`Schedule::Solar`] fades. Sunset is a moment in a slow change from
+/// light to dark, and the fade follows that. A custom schedule is a time the
+/// user picked, so the tint is all there at that time.
+///
+/// Not where every change blinks the screen ([`flickers`]): a fade there would
+/// be a blink a minute for an hour, twice a day. Those machines keep the single
+/// switch at sunset and sunrise. The flag is only learned from a change, so the
+/// first fade on such a machine can blink twice before it is known.
+fn fades_for(schedule: Schedule, can_fade: bool) -> bool {
+    can_fade && schedule == Schedule::Solar
+}
+
+/// Where `minute_of_day` sits in the night window `[sunset, sunrise)`:
+/// minutes since it opened and minutes until it closes. `None` outside it, and
+/// for a window that covers the whole day, which has no edges to fade at.
+fn night_position(minute_of_day: u32, sunset: u32, sunrise: u32) -> Option<(u32, u32)> {
+    let length = (sunrise + MINUTES_PER_DAY - sunset) % MINUTES_PER_DAY;
+    let since = (minute_of_day + MINUTES_PER_DAY - sunset) % MINUTES_PER_DAY;
+    (length > 0 && since < length).then(|| (since, length - since))
+}
+
+/// How long each fade lasts in a window `length` minutes long: [`FADE_MINUTES`],
+/// cut down to half the window so a short night's fade in and fade out never
+/// overlap.
+fn fade_length(sunset: u32, sunrise: u32) -> u32 {
+    let length = (sunrise + MINUTES_PER_DAY - sunset) % MINUTES_PER_DAY;
+    FADE_MINUTES.min(length / 2)
+}
+
+/// How far the schedule has warmed the screen at `minute_of_day`, from `0.0`
+/// (clear) to `1.0` (the full tint).
+///
+/// The tint fades in over [`FADE_MINUTES`] after sunset and out over the same
+/// before sunrise. Each fade starts slowly and speeds up, squaring how far
+/// through it is. In the evening that keeps the first half nearly invisible,
+/// which is what hides a sunset worked out too early. In the morning it is the
+/// same curve run backwards, so the last stretch before sunrise is the gentle
+/// one.
+///
+/// Without `fades` this is the old switch: full all night, clear all day.
+fn scheduled_warmth(minute_of_day: u32, sunset: u32, sunrise: u32, fades: bool) -> f64 {
+    if !is_night_at(minute_of_day, sunrise, sunset) {
+        return 0.0;
+    }
+    let fade = fade_length(sunset, sunrise);
+    let Some((since, until)) = night_position(minute_of_day, sunset, sunrise) else {
+        return 1.0;
+    };
+    if !fades || fade == 0 {
+        return 1.0;
+    }
+    let progress = (since.min(until) as f64 / fade as f64).min(1.0);
+    progress * progress
+}
+
+/// Whether `minute_of_day` falls in the fade after sunset.
+fn warming(minute_of_day: u32, sunset: u32, sunrise: u32, fades: bool) -> bool {
+    let fade = fade_length(sunset, sunrise);
+    fades && night_position(minute_of_day, sunset, sunrise).is_some_and(|(since, _)| since < fade)
+}
+
+/// The step `warmth` of the way from clear to `temperature` at `brightness`.
+///
+/// Temperature moves in mireds (a million over the Kelvin) rather than in
+/// Kelvin. Equal steps in mireds look about equally big, while a straight line
+/// in Kelvin would barely change at first and then rush at the end. The result
+/// is rounded to 10K, which is finer than anyone can see and means the early,
+/// slow minutes repeat a step instead of each costing an apply.
+///
+/// A step that rounds to clear comes back as `None`, so the first minutes after
+/// sunset leave the screen alone rather than writing a ramp that changes
+/// nothing.
+fn blend(temperature: u32, brightness: f64, warmth: f64) -> (Option<u32>, f32) {
+    let warmth = warmth.clamp(0.0, 1.0);
+    let neutral = 1_000_000.0 / MAX_KELVIN as f64;
+    let full = 1_000_000.0 / temperature.max(1) as f64;
+    let kelvin = 1_000_000.0 / (neutral + (full - neutral) * warmth);
+    let kelvin = ((kelvin / 10.0).round() * 10.0) as u32;
+    let brightness = 1.0 - (1.0 - brightness) * warmth;
+    let brightness = ((brightness * 1000.0).round() / 1000.0) as f32;
+    if kelvin >= MAX_KELVIN as u32 && brightness >= 1.0 {
+        (None, brightness)
+    } else {
+        (Some(kelvin.min(MAX_KELVIN as u32)), brightness)
     }
 }
 
@@ -375,7 +539,7 @@ pub fn resync(handler: &Option<Config>, settings: &mut Settings) {
 /// otherwise turning the tint off for an evening with no daemon running would
 /// stick past sunrise and swallow the following night too.
 pub fn expire_override(handler: &Option<Config>, settings: &mut Settings) {
-    if settings.override_caught_up_at(now_minute_of_day()) {
+    if settings.override_caught_up_at(now_minute_of_day(), settings.fades()) {
         settings.tint_override = Override::Auto;
         store_override(handler, Override::Auto);
     }
@@ -1215,10 +1379,10 @@ mod tests {
     /// goes against it is the only kind that sets an override.
     #[test]
     fn a_flip_overrides_only_against_the_schedule() {
-        assert_eq!(override_for_at(true, true), Override::Auto);
-        assert_eq!(override_for_at(false, false), Override::Auto);
-        assert_eq!(override_for_at(true, false), Override::On);
-        assert_eq!(override_for_at(false, true), Override::Off);
+        assert_eq!(override_for_at(true, true, false), Override::Auto);
+        assert_eq!(override_for_at(false, false, false), Override::Auto);
+        assert_eq!(override_for_at(true, false, false), Override::On);
+        assert_eq!(override_for_at(false, true, false), Override::Off);
     }
 
     /// `Custom` rather than `Solar` throughout, so the window under test is the
@@ -1427,15 +1591,21 @@ mod tests {
             tint_override: Override::Off,
             ..base
         };
-        assert!(!forced_off.override_caught_up_at(night), "still dark");
-        assert!(forced_off.override_caught_up_at(day), "sunrise reached");
+        assert!(!forced_off.override_caught_up_at(night, true), "still dark");
+        assert!(
+            forced_off.override_caught_up_at(day, true),
+            "sunrise reached"
+        );
 
         let forced_on = Settings {
             tint_override: Override::On,
             ..base
         };
-        assert!(!forced_on.override_caught_up_at(day), "still light");
-        assert!(forced_on.override_caught_up_at(night), "sunset reached");
+        assert!(!forced_on.override_caught_up_at(day, true), "still light");
+        assert!(
+            forced_on.override_caught_up_at(night, true),
+            "sunset reached"
+        );
     }
 
     /// `Auto` is the expired state, so there must be nothing left to expire —
@@ -1443,8 +1613,175 @@ mod tests {
     #[test]
     fn auto_never_counts_as_caught_up() {
         let base = scheduled(21 * 60, 5 * 60);
-        assert!(!base.override_caught_up_at(23 * 60));
-        assert!(!base.override_caught_up_at(12 * 60));
+        assert!(!base.override_caught_up_at(23 * 60, true));
+        assert!(!base.override_caught_up_at(12 * 60, true));
+    }
+
+    /// Only Sunset to Sunrise fades, and only where a change doesn't blink.
+    /// A custom schedule switches at the times it was given.
+    #[test]
+    fn only_sunset_to_sunrise_fades() {
+        assert!(fades_for(Schedule::Solar, true));
+        assert!(!fades_for(Schedule::Solar, false));
+        assert!(!fades_for(Schedule::Custom, true));
+        assert!(!fades_for(Schedule::Manual, true));
+    }
+
+    /// 21:00 to 05:00 at 4500K and full brightness, the window most fade tests
+    /// below run in.
+    ///
+    /// The tests pass whether to fade straight to the `_at` functions, so a
+    /// `Custom` window stands in for the sun here even though a real custom
+    /// schedule never fades. See `scheduled` for why it isn't `Solar`.
+    fn fading() -> Settings {
+        Settings {
+            temperature: 4500,
+            ..scheduled(21 * 60, 5 * 60)
+        }
+    }
+
+    /// The tint fades in over the hour after sunset and out over the hour
+    /// before sunrise, and holds full in between.
+    #[test]
+    fn the_schedule_fades_in_after_sunset_and_out_before_sunrise() {
+        let settings = fading();
+        let at = |minute| settings.target_at(minute, true).0;
+
+        assert_eq!(at(20 * 60 + 59), None, "before sunset");
+        assert_eq!(at(21 * 60), None, "sunset itself starts clear");
+        let halfway = at(21 * 60 + 30).expect("tinted halfway through");
+        assert!(halfway > 4500 && halfway < 6500, "halfway is {halfway}K");
+        assert_eq!(at(22 * 60), Some(4500), "an hour after sunset");
+        assert_eq!(at(2 * 60), Some(4500), "the middle of the night");
+        assert_eq!(at(4 * 60), Some(4500), "an hour before sunrise");
+        assert!(at(4 * 60 + 30).is_some_and(|k| k > 4500), "fading out");
+        assert_eq!(at(5 * 60), None, "sunrise");
+    }
+
+    /// The evening fade only ever warms and the morning one only ever cools,
+    /// and the morning is the evening run backwards.
+    #[test]
+    fn the_fades_move_one_way_and_mirror_each_other() {
+        let (sunset, sunrise) = (21 * 60, 5 * 60);
+        let mut previous = 0.0;
+        for minute in 0..=FADE_MINUTES {
+            let evening = scheduled_warmth(sunset + minute, sunset, sunrise, true);
+            let morning = scheduled_warmth(sunrise - minute, sunset, sunrise, true);
+            assert!(evening >= previous, "minute {minute} went backwards");
+            assert_eq!(evening, morning, "minute {minute}");
+            previous = evening;
+        }
+        assert_eq!(previous, 1.0);
+    }
+
+    /// The fade starts slowly, so the first half of it barely shows. That is
+    /// what hides a sunset worked out too early.
+    #[test]
+    fn the_first_half_of_the_fade_is_the_gentle_one() {
+        let (sunset, sunrise) = (21 * 60, 5 * 60);
+        let halfway = scheduled_warmth(sunset + FADE_MINUTES / 2, sunset, sunrise, true);
+        assert!(halfway <= 0.25, "halfway is {halfway}");
+    }
+
+    /// Brightness dims along with the warmth rather than dropping at sunset.
+    #[test]
+    fn brightness_fades_with_the_tint() {
+        let settings = Settings {
+            brightness: 0.5,
+            ..fading()
+        };
+        let (_, start) = settings.target_at(21 * 60 + 1, true);
+        let (_, middle) = settings.target_at(21 * 60 + 30, true);
+        let (_, end) = settings.target_at(22 * 60, true);
+        assert!(start > 0.99, "start is {start}");
+        assert!(middle > 0.5 && middle < 1.0, "middle is {middle}");
+        assert_eq!(end, 0.5);
+    }
+
+    /// Where a change would blink the screen, the schedule switches at the
+    /// boundary as it always did.
+    #[test]
+    fn without_fades_the_schedule_switches_at_the_boundary() {
+        let settings = fading();
+        assert_eq!(settings.target_at(21 * 60, false).0, Some(4500));
+        assert_eq!(settings.target_at(4 * 60 + 59, false).0, Some(4500));
+        assert_eq!(settings.target_at(5 * 60, false).0, None);
+    }
+
+    /// A short window splits itself between the two fades rather than letting
+    /// them overlap, and still reaches the full tint in the middle.
+    #[test]
+    fn a_short_window_still_reaches_the_full_tint() {
+        let (sunset, sunrise) = (21 * 60, 21 * 60 + 20);
+        assert_eq!(scheduled_warmth(sunset + 10, sunset, sunrise, true), 1.0);
+        assert!(scheduled_warmth(sunset + 5, sunset, sunrise, true) < 1.0);
+        assert!(scheduled_warmth(sunrise - 5, sunset, sunrise, true) < 1.0);
+    }
+
+    /// A window that covers the whole day has no sunset to fade from.
+    #[test]
+    fn a_whole_day_window_is_always_full() {
+        let settings = Settings {
+            temperature: 4500,
+            ..scheduled(21 * 60, 21 * 60)
+        };
+        for minute in [0, 21 * 60, 21 * 60 + 1, 12 * 60] {
+            assert_eq!(settings.target_at(minute, true).0, Some(4500));
+        }
+    }
+
+    /// A manual choice is never faded: on is the full tint and off is clear,
+    /// whatever the schedule is in the middle of.
+    #[test]
+    fn overrides_skip_the_fade() {
+        let mid_fade = 21 * 60 + 30;
+        let on = Settings {
+            tint_override: Override::On,
+            ..fading()
+        };
+        let off = Settings {
+            tint_override: Override::Off,
+            ..fading()
+        };
+        assert_eq!(on.target_at(mid_fade, true).0, Some(4500));
+        assert_eq!(off.target_at(mid_fade, true).0, None);
+    }
+
+    /// Turning the tint on while it is still fading in has to show it now, so
+    /// it sets an override even though the schedule counts as on. That
+    /// override must hold until the fade is done, or the next tick would hand
+    /// the screen straight back to the barely tinted schedule.
+    #[test]
+    fn turning_on_during_the_fade_holds_until_it_is_done() {
+        assert_eq!(override_for_at(true, true, true), Override::On);
+        assert_eq!(override_for_at(false, true, true), Override::Off);
+
+        let forced_on = Settings {
+            tint_override: Override::On,
+            ..fading()
+        };
+        assert!(!forced_on.override_caught_up_at(21 * 60, true), "sunset");
+        assert!(
+            !forced_on.override_caught_up_at(21 * 60 + 59, true),
+            "fading"
+        );
+        assert!(forced_on.override_caught_up_at(22 * 60, true), "faded in");
+        assert!(forced_on.override_caught_up_at(21 * 60, false), "no fade");
+        // Woken from sleep partway through the morning fade: the schedule is
+        // past the point of warming, so the override lapses.
+        assert!(
+            forced_on.override_caught_up_at(4 * 60 + 30, true),
+            "morning"
+        );
+    }
+
+    /// The blend's ends are exactly clear and exactly the setting, so the fade
+    /// joins up with the screen on either side of it.
+    #[test]
+    fn the_blend_ends_at_clear_and_at_the_setting() {
+        assert_eq!(blend(4500, 0.8, 0.0), (None, 1.0));
+        assert_eq!(blend(4500, 0.8, 1.0), (Some(4500), 0.8));
+        assert_eq!(blend(1900, 1.0, 1.0), (Some(1900), 1.0));
     }
 
     #[test]
