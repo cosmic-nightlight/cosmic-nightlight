@@ -305,8 +305,6 @@ pkexec /usr/bin/cosmic-ext-nightlight-helper --off                 # reset
 (Use `/usr/local/bin/...` if you installed with `scripts/install.sh`.)
 </details>
 
-If Night Light helps you, a star helps other people find it.
-
 ## Translating
 
 The app is English-only for now, but it's ready for translations. A translation
@@ -343,6 +341,12 @@ brief flicker.
 
 The color curve uses Tanner Helland's color temperature formula. For how the
 code is laid out, see [docs/architecture.md](docs/architecture.md).
+
+---
+
+MPL-2.0. See [LICENSE](LICENSE).
+
+If Night Light helps you, a star helps other people find it.
 
 [cosmic-comp#764]: https://github.com/pop-os/cosmic-comp/issues/764
 [cosmic-epoch#2498]: https://github.com/pop-os/cosmic-epoch/issues/2498
