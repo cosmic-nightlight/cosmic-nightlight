@@ -24,10 +24,11 @@ pub fn run() -> bool {
 
     let on = !settings.tint_on();
     let previous = settings.tint_override;
-    config::store_override(&handler, settings.override_for(on));
+    settings.tint_override = settings.override_for(on);
+    config::store_override(&handler, settings.tint_override);
 
-    let state = on.then_some(settings.temperature);
-    if backend::apply(state, settings.brightness as f32) {
+    let (state, brightness) = settings.target();
+    if backend::apply(state, brightness) {
         match state {
             Some(kelvin) => println!("cosmic-ext-nightlight: turned on at {kelvin}K"),
             None => println!("cosmic-ext-nightlight: turned off"),

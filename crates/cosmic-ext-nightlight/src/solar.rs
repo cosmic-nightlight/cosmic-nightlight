@@ -12,8 +12,17 @@
 //! itself takes for the light/dark theme switch: read the configured time zone,
 //! look its coordinates up in the tz database already on disk, and do the solar
 //! math in process. No daemon, no network, no permission, and no question put to
-//! the user. A time zone locates you to a few hundred kilometers, which moves
-//! sunset by minutes — far inside the margin that matters for tinting a screen.
+//! the user.
+//!
+//! The cost is accuracy in wide zones. The zone's coordinates are its reference
+//! city's, and most zones are small enough that this moves sunset by minutes.
+//! Some are not. `America/Chicago` runs from the Gulf Coast to Canada, so on the
+//! coast in late November the real sunset is about 35 minutes after Chicago's,
+//! and in midsummer about 25 minutes before it. The error changes sign with the
+//! seasons, so no fixed offset corrects it. The schedule's fade
+//! (`config::FADE_MINUTES`) is what keeps it from showing: it starts slowly
+//! enough that a sunset worked out too early barely tints anything before the
+//! real one.
 
 use std::sync::Mutex;
 

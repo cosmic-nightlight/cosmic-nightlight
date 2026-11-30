@@ -1500,9 +1500,8 @@ fn outdated(state: TintState, brightness: f32) -> bool {
     if handler.is_none() {
         return false;
     }
-    let settings = config::Settings::load_from(&handler);
-    let current = settings.tint_on().then_some(settings.temperature);
-    superseded(current, settings.brightness as f32, state, brightness)
+    let (current, current_brightness) = config::Settings::load_from(&handler).target();
+    superseded(current, current_brightness, state, brightness)
 }
 
 /// Whether the settings, now asking for `current` at `current_brightness`, have

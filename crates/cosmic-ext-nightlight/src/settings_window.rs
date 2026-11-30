@@ -369,12 +369,12 @@ impl cosmic::Application for SettingsWindow {
                 let click = self.toggles.started(self.settings.tint_override);
                 self.settings.tint_override = new_override;
                 config::store_override(&self.config, new_override);
-                return apply_toggle(
-                    on.then_some(self.temperature as u32),
-                    self.settings.brightness as f32,
-                    click,
-                    new_override,
-                );
+                let (state, brightness) = config::Settings {
+                    temperature: self.temperature as u32,
+                    ..self.settings
+                }
+                .target();
+                return apply_toggle(state, brightness, click, new_override);
             }
             Message::ToggleFinished {
                 click,
@@ -1054,10 +1054,8 @@ impl SettingsWindow {
     /// neither setting affects, so there is nothing to apply.
     fn apply_if_tinted(&self) {
         if self.settings.tint_on() {
-            backend::apply_in_background(
-                Some(self.settings.temperature),
-                self.settings.brightness as f32,
-            );
+            let (state, brightness) = self.settings.target();
+            backend::apply_in_background(state, brightness);
         }
     }
 
@@ -1128,10 +1126,8 @@ impl SettingsWindow {
     /// nothing, so it is safe to run on every config change — which is where the
     /// window picks up a toggle flipped from the applet.
     fn show_current(&self) {
-        backend::reconcile_in_background(
-            self.settings.tint_on().then_some(self.settings.temperature),
-            self.settings.brightness as f32,
-        );
+        let (state, brightness) = self.settings.target();
+        backend::reconcile_in_background(state, brightness);
     }
 
     /// Builds the hour/minute (plus AM/PM) dropdowns that pick one end of the
