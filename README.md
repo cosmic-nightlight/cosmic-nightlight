@@ -344,7 +344,7 @@ code is laid out, see [docs/architecture.md](docs/architecture.md).
 
 ---
 
-MPL-2.0. See [LICENSE](LICENSE).
+MPL-2.0
 
 If Night Light helps you, a star helps other people find it.
 
